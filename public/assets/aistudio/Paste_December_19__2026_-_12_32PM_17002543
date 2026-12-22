@@ -1,0 +1,1275 @@
+# SCHOOLDESK
+## COMPLETE SCHOOL MANAGEMENT SYSTEM – FULL REBUILD, FUNCTIONALITY, ADMINISTRATION AND PRODUCTION DEPLOYMENT
+
+I want you to transform my existing project into a complete, professional, production-ready school management and digital learning platform named **SCHOOLDESK**.
+
+This must be a real, fully functional web application that I can deploy publicly and use in an actual school.
+
+Do not create a simple demo, static dashboard, frontend-only prototype, or ordinary school website.
+
+Build a complete connected system for students, teachers, administrators, principals, accountants, librarians, receptionists, transport coordinators, examination coordinators, and all other authorised school employees.
+
+The administrator must have the most comprehensive control because they are responsible for managing the entire school.
+
+The application must be attractive enough to impress students and professional enough for school administrators.
+
+# PART 1 – COMPLETE PROJECT AUDIT AND CLEAN REBUILD
+
+First, inspect the entire existing project.
+
+Understand:
+- Existing frontend.
+- Existing backend.
+- Database configuration.
+- Authentication system.
+- Existing components.
+- Existing routes.
+- Existing API endpoints.
+- Existing notebook editor.
+- Existing dashboard modules.
+- Existing environment variables.
+- Existing deployment configuration.
+
+Preserve working features where possible, but remove outdated, broken, duplicated and unnecessary implementations.
+
+Do not simply add new UI components over broken functionality.
+
+Correct the actual underlying implementation.
+
+## Remove all preloaded information
+
+The application must not contain any fabricated, demonstration, sample, seeded or hardcoded school records.
+
+Remove all demonstration information, including:
+
+- Sample student names.
+- Sample teacher names.
+- Sample employee names.
+- Sample employee IDs.
+- Sample admission numbers.
+- Sample email addresses.
+- Sample contact numbers.
+- Sample attendance.
+- Sample timetables.
+- Sample examinations.
+- Sample marks.
+- Sample results.
+- Sample fees.
+- Sample transactions.
+- Sample homework.
+- Sample classwork.
+- Sample announcements.
+- Sample administrative tasks.
+- Sample library records.
+- Sample transport records.
+- Any other invented school information.
+
+Do not retain example records such as Priya Nair, Marcus Vance, Clara Bennett, Liam O'Connor, Meera Patel or any other demonstration identities.
+
+### Required initial database state
+
+The application must start with:
+
+| Module | Initial state |
+|---|---|
+| Students | 0 |
+| Teachers | 0 |
+| Staff | 0 |
+| Classes | 0 |
+| Sections | 0 |
+| Subjects | 0 |
+| Attendance | No records |
+| Timetables | No records |
+| Homework | No records |
+| Examinations | No records |
+| Results | No records |
+| Fees | No records |
+| Announcements | No records |
+| Tasks | No records |
+| Library | No records |
+| Transport | No records |
+
+Keep only essential system configuration and the securely configured initial administrator account.
+
+Do not invent dashboard statistics.
+
+When there is no information, show attractive empty states and appropriate Add buttons.
+
+For example:
+- "No students have been added yet."
+- "No teachers have been added yet."
+- "No attendance records are available."
+- "Create your first class to get started."
+
+Do not delete real production data without creating a backup and obtaining explicit confirmation.
+
+Remove development-only database seed scripts from production startup.
+
+# PART 2 – BRANDING AND VISUAL IDENTITY
+
+The final application name is:
+
+**SCHOOLDESK**
+
+Tagline:
+
+**One School. One Connected System.**
+
+Create a professional logo and complete visual identity.
+
+Use these portal names:
+
+- Student Space – Students.
+- Teacher Workspace – Teachers.
+- School Office – Principal and administrators.
+- Staff Hub – Non-teaching employees.
+- Parent Connect – Optional future parent portal.
+
+Use understandable English names. Do not use Greek, Roman, Sanskrit or complicated invented names.
+
+## Visual direction
+
+Create an extraordinary educational technology interface.
+
+Use:
+- Deep navy blue.
+- Royal blue.
+- White.
+- Soft neutral backgrounds.
+- Subtle teal accents.
+- Carefully selected warm accent colours.
+
+Design requirements:
+- Premium typography.
+- Excellent spacing.
+- Professional icons.
+- Smooth animations.
+- Beautiful transitions.
+- Modern dashboards.
+- Elegant data tables.
+- Interactive calendars.
+- Professional charts.
+- Well-designed forms.
+- Attractive empty states.
+- Consistent components.
+- Light and dark themes.
+- Responsive navigation.
+- Excellent mobile layouts.
+
+Do not make the entire application look like a basic template made from identical cards.
+
+Use suitable layouts for different features, including tables, timelines, calendars, kanban boards, dashboards, document editors, schedules and reports.
+
+Keep the experience welcoming for students and highly professional for administrators.
+
+# PART 3 – HOMEPAGE
+
+Completely redesign the homepage.
+
+Do not keep the existing basic hero section as the final design.
+
+Create an impressive homepage with:
+
+### Navigation
+- SCHOOLDESK logo.
+- Overview.
+- Student Space.
+- Teacher Workspace.
+- Staff Hub.
+- Features.
+- School Office.
+- Access Portal button.
+
+### Hero section
+
+Main heading:
+
+"Everything Your School Needs. Connected in One Place."
+
+Description:
+
+"Manage learning, classrooms, attendance, examinations, finances, staff and school operations through one connected platform."
+
+Buttons:
+- Explore SCHOOLDESK.
+- Access Your Portal.
+
+Create a beautiful visual preview of the actual application, showing real interface components rather than a generic stock image.
+
+### Homepage sections
+
+1. Complete School Management.
+2. Digital Learning and Notebooks.
+3. Student and Teacher Workspaces.
+4. Attendance and Timetables.
+5. Examination and Results.
+6. School Administration.
+7. Staff Management.
+8. Fees and Finance.
+9. Library and Transport.
+10. Reports and Analytics.
+
+Include a section explaining how all school roles work together.
+
+Create a professional footer.
+
+# PART 4 – ROLE-BASED ACCESS CONTROL
+
+Support these roles:
+
+1. Super Administrator.
+2. School Administrator.
+3. Principal.
+4. Vice Principal.
+5. Teacher.
+6. Student.
+7. Accountant.
+8. Librarian.
+9. Receptionist.
+10. Examination Coordinator.
+11. Attendance Coordinator.
+12. Transport Coordinator.
+13. IT Administrator.
+14. Laboratory Assistant.
+15. Security Personnel.
+16. Maintenance Staff.
+17. Other custom school employees.
+
+The administrator must be able to create custom roles and configure their permissions.
+
+Do not give every employee administrator permissions.
+
+Every user must only see the modules and information they are authorised to access.
+
+Implement permissions on the server, not just by hiding frontend buttons.
+
+# PART 5 – SCHOOL OFFICE: COMPLETE ADMINISTRATION CONTROL CENTRE
+
+The School Office is the most important part of SCHOOLDESK.
+
+Create a powerful central administration dashboard.
+
+## Admin dashboard
+
+Show actual database information:
+
+- Total students.
+- Total teachers.
+- Total staff.
+- Total classes.
+- Total sections.
+- Today's attendance.
+- Students absent.
+- Teacher attendance.
+- Pending admissions.
+- Fee collection.
+- Outstanding fees.
+- Upcoming examinations.
+- Recent academic activities.
+- Upcoming school events.
+- Pending administrative tasks.
+- Recent system activity.
+
+Every number must come from real database queries.
+
+When the database is empty, show zero or an appropriate empty state.
+
+## A. Student Management
+
+The administrator must be able to:
+
+- Add students.
+- View student profiles.
+- Edit student details.
+- Delete or archive student accounts.
+- Assign admission numbers.
+- Assign roll numbers.
+- Assign classes and sections.
+- Assign academic years.
+- Upload photographs.
+- Store guardian details.
+- Store emergency contacts.
+- Record previous school details.
+- Track admissions and withdrawals.
+- Promote students.
+- Transfer students between sections.
+- Generate student ID cards.
+- Import students from CSV or Excel.
+- Export student records.
+- Search and filter records.
+- Activate and deactivate accounts.
+
+### Student directory
+
+Display appropriate columns:
+
+- Student.
+- Admission Number.
+- Roll Number.
+- Class and Section.
+- Guardian Contact.
+- Account Status.
+- Actions.
+
+The Actions column must include:
+- View Profile.
+- Edit.
+- Print ID Card.
+- Change Password.
+- Delete.
+
+Add bulk operations where appropriate.
+
+## B. Teacher Management
+
+Create a complete Faculty Directory and Workload module.
+
+### Teacher information
+
+- Full name.
+- Employee ID.
+- Email.
+- Phone.
+- Photograph.
+- Qualification.
+- Specialisation.
+- Experience.
+- Assigned subjects.
+- Assigned classes.
+- Assigned sections.
+- Weekly workload.
+- Employment status.
+
+### Teacher actions
+
+Every teacher record must have:
+
+- View Profile.
+- Edit.
+- Print ID.
+- Activate / Deactivate.
+- Change Password.
+- Delete.
+
+IMPORTANT: The existing Teacher Directory screenshot has no Delete option. Correct this.
+
+Add a clearly visible Delete action in the teacher's Actions menu.
+
+When Delete is selected:
+1. Display a confirmation dialog.
+2. Show the teacher's name and employee ID.
+3. Explain the effect on account access and assignments.
+4. Require confirmation.
+5. Revoke active login sessions.
+6. Remove active permissions and assignments where appropriate.
+7. Preserve necessary historical academic and attendance records.
+8. Record the operation in audit logs.
+
+Use archival or soft deletion where historical records must be retained.
+
+## C. Staff Directory
+
+Create a complete Non-Teaching Staff Directory.
+
+Support:
+
+- Accountants.
+- Librarians.
+- Receptionists.
+- Transport staff.
+- Examination staff.
+- IT administrators.
+- Security personnel.
+- Maintenance staff.
+- Laboratory assistants.
+- Other school employees.
+
+Display:
+- Employee name.
+- Employee ID.
+- Assigned role.
+- Department.
+- Category.
+- Shift.
+- Status.
+- Actions.
+
+Every employee must have:
+
+- View Profile.
+- Edit.
+- Print ID.
+- Activate / Deactivate.
+- Change Password.
+- Delete.
+
+IMPORTANT: The existing Staff Directory screenshot has no Delete option. Correct this.
+
+Implement a working Delete option for every employee.
+
+Require confirmation, revoke account access, handle role permissions safely, preserve important historical records and create audit logs.
+
+## D. Classes and Sections
+
+Admin must be able to:
+
+- Create classes.
+- Create sections.
+- Assign class teachers.
+- Assign students.
+- Set classroom details.
+- Set class capacity.
+- Manage academic years.
+- Promote students.
+- Transfer students.
+- Archive old classes.
+
+## E. Subject Management
+
+Allow the administrator to:
+
+- Create subjects.
+- Edit subjects.
+- Delete or archive subjects.
+- Set subject codes.
+- Assign subjects to classes.
+- Assign teachers.
+- Set compulsory and optional subjects.
+- Manage subject-specific examination settings.
+
+## F. Teacher Assignments
+
+Create a dedicated assignment management section.
+
+Allow administrators to:
+- Assign teachers to classes.
+- Assign teachers to subjects.
+- Set class teacher responsibilities.
+- Manage multiple subject assignments.
+- View teacher workloads.
+- Detect conflicting assignments.
+
+## G. Timetable Management
+
+Create a complete timetable system.
+
+Admin can:
+- Create school timetables.
+- Set working days.
+- Set school timings.
+- Create periods.
+- Configure breaks.
+- Assign classrooms.
+- Assign teachers.
+- Assign subjects.
+- Detect teacher conflicts.
+- Detect classroom conflicts.
+- Publish timetables.
+- Edit timetables.
+- Export PDFs.
+
+Provide separate timetable views for students, teachers, classes and the entire school.
+
+## H. Attendance Management
+
+Support:
+- Student attendance.
+- Teacher attendance.
+- Staff attendance.
+- Daily attendance.
+- Period-wise attendance.
+- Present.
+- Absent.
+- Late.
+- Excused.
+- Attendance correction.
+- Monthly reports.
+- Class-wise reports.
+- Low-attendance alerts.
+
+Teachers can mark attendance for assigned classes.
+
+Administrators can monitor attendance and make authorised corrections with audit logging.
+
+## I. Fees and Finance
+
+Build a complete fee management module.
+
+Include:
+- Tuition fees.
+- Admission fees.
+- Examination fees.
+- Transport fees.
+- Other charges.
+- Fee categories.
+- Fee schedules.
+- Student fee accounts.
+- Payment entries.
+- Outstanding balances.
+- Receipts.
+- Discounts.
+- Scholarships.
+- Payment history.
+- Fee reminders.
+- Financial reports.
+
+Allow offline payment recording.
+
+Do not pretend an online payment has occurred unless an actual payment gateway is configured and verified.
+
+## J. Examination Management
+
+Include:
+- Examination creation.
+- Examination schedules.
+- Subject-wise marks.
+- Maximum marks.
+- Minimum passing marks.
+- Grading configuration.
+- Teacher mark entry.
+- Marks verification.
+- Result calculations.
+- Report cards.
+- Performance reports.
+- PDF exports.
+
+## K. Announcements and Communication
+
+Admin can:
+- Publish school announcements.
+- Publish class-specific announcements.
+- Publish staff notices.
+- Publish urgent alerts.
+- Schedule announcements.
+- Upload attachments.
+- Manage school events.
+
+## L. Reports and Analytics
+
+Create a comprehensive reporting centre.
+
+Include:
+- Student reports.
+- Teacher reports.
+- Staff reports.
+- Attendance reports.
+- Fee reports.
+- Academic reports.
+- Examination reports.
+- Admission reports.
+- Homework reports.
+- School activity reports.
+
+Support filters, CSV exports, PDF exports and print-friendly reports.
+
+## M. Admin Tasks
+
+Create an administration task management system.
+
+Admin can:
+- Create tasks.
+- Assign tasks to employees.
+- Set priority.
+- Set deadlines.
+- Attach files.
+- Add comments.
+- Set reminders.
+- Monitor progress.
+- View overdue tasks.
+- Mark tasks completed.
+
+Provide a central task board and activity history.
+
+## N. School Settings
+
+Allow the admin to configure:
+- School name.
+- Logo.
+- Address.
+- Contact details.
+- Academic year.
+- Working days.
+- School timings.
+- Period structure.
+- Grading system.
+- Fee structure.
+- Attendance rules.
+- Notifications.
+- Roles.
+- Permissions.
+
+# PART 6 – PASSWORD AND ACCOUNT MANAGEMENT
+
+This section is extremely important.
+
+The administrator must manually set passwords.
+
+The system must NOT automatically generate passwords for students, teachers or staff.
+
+## Student account creation
+
+When adding a student, show:
+
+- Full name.
+- Admission number.
+- Roll number.
+- Class.
+- Section.
+- Guardian details.
+- Contact information.
+- Password.
+- Confirm password.
+
+The administrator manually enters the password.
+
+The application must validate password strength and confirmation.
+
+After successful creation, provide a Copy Password button.
+
+## Teacher account creation
+
+Include:
+
+- Teacher name.
+- Employee ID.
+- Email for administrative records.
+- Qualifications.
+- Specialisation.
+- Assigned subjects.
+- Assigned classes.
+- Password.
+- Confirm password.
+
+The admin manually enters the password.
+
+Teachers cannot create their own accounts.
+
+## Staff account creation
+
+Include:
+
+- Employee name.
+- Employee ID.
+- Assigned role.
+- Department.
+- Shift.
+- Contact information.
+- Password.
+- Confirm password.
+
+The admin manually enters the password.
+
+## Student and teacher login
+
+Create separate login routes:
+
+- `/student/login`
+- `/teacher/login`
+
+Both login pages must request ONLY the password.
+
+Do not ask students or teachers for:
+- Email.
+- Username.
+- Roll number.
+- Employee ID.
+
+The student or teacher enters their administrator-issued password.
+
+After successful authentication, the server identifies the correct account and role.
+
+Because password-only authentication is being used, ensure credentials are unique across the relevant login accounts, sufficiently strong, and protected against guessing with rate limiting and temporary lockouts.
+
+Admin authentication must use a separate secure login with stronger protection.
+
+## Admin password controls
+
+The administrator must be able to manage credentials.
+
+For student, teacher and staff accounts, provide:
+
+- Change Password.
+- Copy Newly Set Password.
+- Reveal Current Password.
+- Copy Current Password.
+- Revoke Sessions.
+
+IMPORTANT PASSWORD STORAGE:
+
+Never store authentication passwords in plaintext.
+
+Use a secure one-way password hash for authentication.
+
+For the additional requirement to reveal the currently assigned password to the administrator, implement separate encrypted credential storage using authenticated encryption such as AES-256-GCM.
+
+Requirements:
+- Encryption and decryption happen only on the server.
+- The encryption key is held in a server-only environment variable.
+- Never expose the key in frontend code.
+- Require administrator re-authentication before revealing credentials.
+- Audit every reveal, copy, change and reset.
+- Never expose credentials in URLs, logs, analytics or error messages.
+- When a password changes, update the authentication hash and encrypted credential atomically.
+- Invalidate previous sessions when appropriate.
+
+The admin must be able to see and copy the actual current credential after explicit authorisation.
+
+Do not claim an existing hashed password can be recovered if encrypted credential storage is not available.
+
+# PART 7 – STUDENT SPACE
+
+Create a complete, attractive student portal.
+
+## Student dashboard
+
+Display:
+- Welcome message.
+- Student name.
+- Profile photograph.
+- Class and section.
+- Today's timetable.
+- Attendance summary.
+- Upcoming examinations.
+- Pending homework.
+- Recent classwork.
+- Subject notebooks.
+- Recent results.
+- Announcements.
+- Upcoming school events.
+
+### Student navigation
+
+1. Dashboard.
+2. My Notebooks.
+3. Classwork.
+4. Homework.
+5. Timetable.
+6. Attendance.
+7. Examinations.
+8. Results and Report Cards.
+9. Learning Resources.
+10. Announcements.
+11. My Profile.
+
+## Digital notebook
+
+Preserve and improve the existing notebook system.
+
+Features:
+- Create subject notebooks.
+- Expandable pages without arbitrary small application-imposed limits.
+- Ruled paper.
+- Plain paper.
+- Grid paper.
+- Dotted paper.
+- Graph paper.
+- Rich text editor.
+- Typing.
+- Handwriting using mouse, stylus and touch.
+- Pen.
+- Pencil.
+- Highlighter.
+- Eraser.
+- Multiple colours.
+- Brush sizes.
+- Undo and redo.
+- Images.
+- Tables.
+- Diagrams.
+- Mathematical formulas.
+- PDF attachments.
+- Autosave.
+- Cloud synchronization.
+- Search.
+- Page PDF export.
+- Complete notebook PDF export.
+
+Ensure the text baseline and blinking cursor align accurately with notebook ruled lines.
+
+Store handwriting as editable structured stroke data, not only flattened images.
+
+Use efficient page loading instead of rendering every notebook page at once.
+
+## Classwork
+
+Students can:
+- View published classwork.
+- Read instructions.
+- Open learning resources.
+- Download attachments.
+- Write personal notes.
+- Save their work.
+
+## Homework
+
+Students can:
+- View assigned homework.
+- View deadlines.
+- Upload documents.
+- Upload images.
+- Upload PDFs.
+- Submit answers.
+- Track submission status.
+- View marks.
+- View teacher feedback.
+
+Students must only access their own authorised records.
+
+# PART 8 – TEACHER WORKSPACE
+
+Create a complete teacher workspace.
+
+## Dashboard
+
+Display:
+- Assigned classes.
+- Assigned subjects.
+- Total assigned students.
+- Today's timetable.
+- Attendance tasks.
+- Pending homework reviews.
+- Recent submissions.
+- Upcoming examinations.
+- Announcements.
+- Assigned administrative tasks.
+
+## Teacher navigation
+
+1. Dashboard.
+2. My Classes.
+3. My Students.
+4. Attendance.
+5. Classwork.
+6. Homework.
+7. Submissions.
+8. Examinations.
+9. Marks Entry.
+10. Timetable.
+11. Learning Resources.
+12. Announcements.
+13. My Tasks.
+14. My Profile.
+
+## Teacher functions
+
+Teachers can:
+- Mark attendance.
+- Publish classwork.
+- Assign homework.
+- Upload resources.
+- Review submissions.
+- Give marks.
+- Provide feedback.
+- Enter examination marks.
+- View student progress.
+- Publish announcements.
+- View timetables.
+- Complete assigned tasks.
+
+Teachers cannot access unassigned classes or students.
+
+# PART 9 – STAFF HUB
+
+Create role-specific workspaces.
+
+## Accountant
+
+- Fee collection.
+- Payment entries.
+- Receipts.
+- Outstanding balances.
+- Payment history.
+- Financial reports.
+
+## Librarian
+
+- Book catalogue.
+- Book categories.
+- Book issue.
+- Book return.
+- Due dates.
+- Overdue books.
+- Library inventory.
+
+## Receptionist
+
+- Visitor registration.
+- Visitor logbook.
+- Parent enquiries.
+- Appointments.
+- Incoming communication.
+- Restricted student information lookup.
+
+## Transport Coordinator
+
+- Vehicle records.
+- Driver records.
+- Transport routes.
+- Stops.
+- Student transport allocation.
+- Transport schedules.
+- Vehicle documents.
+
+## Examination Coordinator
+
+- Examination schedules.
+- Examination rooms.
+- Invigilator assignments.
+- Examination records.
+- Result publication workflow.
+
+## IT Administrator
+
+- Account support.
+- Access requests.
+- Technical issue tracking.
+- Device and asset records.
+- System monitoring.
+
+## Other employees
+
+Provide:
+- Personal dashboard.
+- Attendance.
+- Assigned tasks.
+- Announcements.
+- Work schedules.
+- Profile management.
+
+The administrator must be able to create additional staff roles.
+
+# PART 10 – OPTIONAL PARENT CONNECT
+
+Prepare the architecture for a future parent portal.
+
+Do not make it necessary for the initial launch.
+
+Future functionality:
+- Child attendance.
+- Homework.
+- Results.
+- Fee records.
+- Announcements.
+- School events.
+- Communication with teachers.
+
+Parents must only access their linked children's authorised information.
+
+# PART 11 – NOTIFICATIONS AND SEARCH
+
+Create an in-app notification centre.
+
+Support notifications for:
+- New homework.
+- Homework deadlines.
+- New announcements.
+- Attendance updates.
+- Examination schedules.
+- Results published.
+- Fee reminders.
+- Timetable changes.
+- Assigned staff tasks.
+
+Include unread counts and notification history.
+
+Prepare integrations for email and SMS, but do not claim they work until actual providers are configured.
+
+Create global search for authorised records, including:
+- Students.
+- Teachers.
+- Employees.
+- Classes.
+- Subjects.
+- Homework.
+- Announcements.
+- Books.
+- Tasks.
+
+Search must respect permissions and privacy.
+
+# PART 12 – DATABASE ARCHITECTURE
+
+Build a proper relational database.
+
+Include tables for:
+
+- School settings.
+- Academic years.
+- Users.
+- Profiles.
+- Roles.
+- Permissions.
+- Role permissions.
+- Students.
+- Guardians.
+- Teachers.
+- Staff.
+- Classes.
+- Sections.
+- Subjects.
+- Teacher assignments.
+- Timetables.
+- Attendance.
+- Notebooks.
+- Notebook pages.
+- Notebook strokes.
+- Classwork.
+- Homework.
+- Homework submissions.
+- Examinations.
+- Examination schedules.
+- Marks.
+- Results.
+- Fees.
+- Payments.
+- Receipts.
+- Library books.
+- Library transactions.
+- Vehicles.
+- Drivers.
+- Transport routes.
+- Announcements.
+- Notifications.
+- Administrative tasks.
+- Documents.
+- Audit logs.
+- Account credentials.
+
+Use:
+- Primary keys.
+- Foreign keys.
+- Appropriate indexes.
+- Database constraints.
+- Transactions.
+- Timestamps.
+- Secure ownership relationships.
+
+Make database migrations safe and repeatable.
+
+# PART 13 – DATABASE AND DEPLOYMENT
+
+Inspect the existing database provider and preserve the working configuration.
+
+Do not introduce a second database unnecessarily.
+
+If using Turso, use:
+
+`TURSO_DATABASE_URL`
+
+`TURSO_AUTH_TOKEN`
+
+Keep both values server-side.
+
+If using SQLite, configure `DB_PATH` correctly.
+
+For example, a local development configuration may use:
+
+`DB_PATH=./data/schooldesk.db`
+
+However, do not assume that a local SQLite file will persist on the production hosting platform.
+
+For production:
+- Use persistent database storage.
+- Ensure data survives redeployment.
+- Ensure data survives application restarts.
+- Use safe migrations.
+- Provide backups.
+- Separate development and production configuration.
+- Keep database secrets server-side.
+
+Never put database secrets in frontend variables or expose them in browser code.
+
+Create a proper `.env.example` containing variable names and placeholder values only.
+
+Do not invent secret values.
+
+# PART 14 – SECURITY AND PRIVACY
+
+Implement:
+
+- Secure authentication.
+- Secure session management.
+- Password hashing.
+- Role-based access control.
+- Server-side permission checks.
+- API authentication.
+- Input validation.
+- Rate limiting.
+- Login protection.
+- Account deactivation.
+- Session revocation.
+- Secure file uploads.
+- File access restrictions.
+- Database ownership checks.
+- Audit logs.
+- Protection against unauthorised access.
+
+Do not trust user-editable role information from the frontend.
+
+Do not expose private student information to other students.
+
+Do not expose teacher records to unauthorised employees.
+
+Do not expose financial records to users without permission.
+
+Protect sensitive documents.
+
+Provide administrator re-authentication for sensitive operations.
+
+# PART 15 – ACCESSIBILITY AND RESPONSIVENESS
+
+Support:
+- Desktop.
+- Laptop.
+- Tablet.
+- Android.
+- iPhone.
+
+Implement:
+- Responsive sidebars.
+- Mobile navigation.
+- Keyboard accessibility.
+- Focus indicators.
+- Screen reader labels.
+- Good contrast.
+- Readable font sizes.
+- Touch-friendly buttons.
+- Accessible forms.
+- Reduced-motion support.
+
+Ensure the notebook editor works properly with touch and stylus devices.
+
+# PART 16 – PRODUCTION TESTING
+
+Before declaring the application finished, test the real workflows.
+
+### Student tests
+
+1. Create a student account.
+2. Set the password manually as admin.
+3. Copy the password.
+4. Log in using only the password.
+5. Open the student dashboard.
+6. Create a notebook.
+7. Write and save notes.
+8. Use handwriting.
+9. View classwork.
+10. Submit homework.
+11. View attendance.
+12. View examination results.
+
+### Teacher tests
+
+1. Create a teacher account.
+2. Set the password manually as admin.
+3. Copy the password.
+4. Log in using only the password.
+5. Open the teacher dashboard.
+6. View assigned classes.
+7. Mark attendance.
+8. Publish classwork.
+9. Assign homework.
+10. Review submissions.
+11. Enter marks.
+
+### Staff tests
+
+1. Create a staff account.
+2. Set the password manually.
+3. Log in.
+4. Verify role-specific workspace.
+5. Verify permission restrictions.
+6. Complete assigned tasks.
+
+### Administrator tests
+
+1. Create students.
+2. Edit students.
+3. Delete or archive students.
+4. Create teachers.
+5. Edit teachers.
+6. Delete or archive teachers.
+7. Create staff.
+8. Edit staff.
+9. Delete or archive staff.
+10. Set passwords manually.
+11. Reveal and copy credentials securely.
+12. Change passwords.
+13. Revoke sessions.
+14. Manage classes.
+15. Manage subjects.
+16. Manage assignments.
+17. Manage timetables.
+18. Manage attendance.
+19. Manage fees.
+20. Manage examinations.
+21. Publish results.
+22. Manage announcements.
+23. Manage tasks.
+24. Generate reports.
+
+### Production tests
+
+1. No sample data appears.
+2. All database records persist.
+3. Refreshing the browser does not lose data.
+4. Server restarts do not lose data.
+5. All APIs work.
+6. All routes work.
+7. Permissions are enforced.
+8. No secrets are exposed.
+9. No major console errors.
+10. No broken navigation.
+11. No fake buttons.
+12. Desktop and mobile layouts work.
+13. Database backup and recovery procedures are available.
+
+# PART 17 – FINAL COMPLETION REQUIREMENTS
+
+Do not stop at a beautiful homepage.
+
+Do not leave placeholder pages.
+
+Do not leave buttons without actions.
+
+Do not display fake records.
+
+Do not use local component state as a substitute for persistent database operations.
+
+Do not claim a feature is complete if its backend has not been implemented.
+
+Implement the complete application in working stages while preserving a consistent design.
+
+At the end:
+
+- Run the application.
+- Check the build.
+- Fix compilation errors.
+- Fix runtime errors.
+- Test the database.
+- Test authentication.
+- Test every role.
+- Test all major workflows.
+- Test production configuration.
+- Provide a clear list of implemented features.
+- Identify any external integration that still requires credentials or setup.
+
+The final SCHOOLDESK application must be a real, connected, publishable school management platform.
+
+**NON-NEGOTIABLE REQUIREMENTS:**
+
+1. Absolutely no preloaded or fake school information.
+2. The administrator manually sets student passwords.
+3. The administrator manually sets teacher passwords.
+4. The administrator manually sets staff passwords.
+5. Student login requires only a password.
+6. Teacher login requires only a password.
+7. Admin has secure credential management.
+8. Teacher Directory must have a working Delete option.
+9. Staff Directory must have a working Delete option.
+10. Student account profile must provide secure access to the current issued password through encrypted credential management.
+11. All important records must persist in the real database.
+12. Every module must have working backend functionality.
+13. The application must be properly prepared for public deployment.
+
+Build SCHOOLDESK as a complete school operating platform, not an ordinary school website.

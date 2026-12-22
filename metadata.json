@@ -1,0 +1,6 @@
+{
+  "name": "SCHOOLDESK",
+  "description": "One School. One Connected System. Complete school management and digital learning platform with School Office, Teacher Workspace, Student Space, and Staff Hub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
