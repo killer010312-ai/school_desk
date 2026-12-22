@@ -18,7 +18,7 @@ interface SchoolIntroSectionProps {
 }
 
 export function SchoolIntroSection({ schoolName, content, liveCounts, onNavigate }: SchoolIntroSectionProps) {
-  const displaySchool = schoolName && schoolName !== 'SCHOOLDESK' ? schoolName : 'Summit Residential Academy';
+  const displaySchool = schoolName && schoolName.trim() ? schoolName : 'SCHOOLDESK';
   const hasAnyLiveData =
     liveCounts.students > 0 ||
     liveCounts.teachers > 0 ||

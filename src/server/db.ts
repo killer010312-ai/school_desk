@@ -3,7 +3,11 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { BUILT_IN_ROLES, DEFAULT_GRADING_SCALE } from '../shared/rbac.ts';
 
-const RAW_DB_PATH = process.env['DB_PATH'] || './data/schooldesk.db';
+const ENV_DB_PATH = (process.env['DB_PATH'] || '').trim();
+const RAW_DB_PATH =
+  ENV_DB_PATH && !/^(libsql|https?|wss?):\/\//i.test(ENV_DB_PATH)
+    ? ENV_DB_PATH
+    : './data/schooldesk.db';
 const RESOLVED_DB_PATH = path.resolve(process.cwd(), RAW_DB_PATH);
 const DATA_DIR = path.dirname(RESOLVED_DB_PATH);
 
