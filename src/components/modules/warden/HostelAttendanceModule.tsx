@@ -50,10 +50,12 @@ export function HostelAttendanceModule({ schoolName }: { schoolName: string }) {
       apiRequest<HostelStudentRecord[]>(`/api/warden/students?hostelId=${hostelId}`),
       apiRequest<HostelAttendanceRecord[]>(`/api/warden/attendance?hostelId=${hostelId}&date=${attDate}&session=${session}`),
     ]);
-    setStudents(stus);
-    const existingMap = new Map(existing.map((e) => [e.studentId, e]));
+    const safeStudents = Array.isArray(stus) ? stus : [];
+    const safeExisting = Array.isArray(existing) ? existing : [];
+    setStudents(safeStudents);
+    const existingMap = new Map(safeExisting.map((e) => [e.studentId, e]));
     const nextMarks: Record<number, { status: HostelAttStatus; remarks: string }> = {};
-    for (const st of stus) {
+    for (const st of safeStudents) {
       const prev = existingMap.get(st.id);
       nextMarks[st.id] = {
         status: prev ? prev.status : st.onApprovedLeave ? 'on_leave' : 'present',
@@ -64,21 +66,34 @@ export function HostelAttendanceModule({ schoolName }: { schoolName: string }) {
   }
 
   async function loadHistory() {
+    setError(null);
     const q = hostelId ? `?hostelId=${hostelId}` : '';
     const rows = await apiRequest<HostelAttendanceRecord[]>(`/api/warden/attendance${q}`);
-    setHistory(rows);
+    setHistory(Array.isArray(rows) ? rows : []);
   }
 
   async function loadSummary() {
+    setError(null);
     const q = `?period=${period}${hostelId ? `&hostelId=${hostelId}` : ''}`;
     const res = await apiRequest<SummaryPayload>(`/api/warden/attendance/summary${q}`);
-    setSummary(res);
+    if (res && res.overall && Array.isArray(res.byStudent)) {
+      setSummary(res);
+    } else {
+      setSummary({
+        period,
+        from: '',
+        to: '',
+        overall: { total: 0, present: 0, absent: 0, onLeave: 0, medical: 0, late: 0, attendanceRate: 0, unexplainedAbsences: 0 },
+        byStudent: [],
+      });
+    }
   }
 
   useEffect(() => {
-    if (tab === 'rollcall') loadRollCall().catch(() => undefined);
-    if (tab === 'history') loadHistory().catch(() => undefined);
-    if (tab === 'reports') loadSummary().catch(() => undefined);
+    const onErr = (err: unknown) => setError(err instanceof Error ? err.message : 'Unable to load hostel attendance data.');
+    if (tab === 'rollcall') loadRollCall().catch(onErr);
+    if (tab === 'history') loadHistory().catch(onErr);
+    if (tab === 'reports') loadSummary().catch(onErr);
   }, [tab, hostelId, attDate, session, period]);
 
   async function saveAttendance() {
@@ -92,16 +107,18 @@ export function HostelAttendanceModule({ schoolName }: { schoolName: string }) {
         status: marks[st.id]?.status || 'present',
         remarks: marks[st.id]?.remarks || '',
       }));
-      const res = await apiRequest<{ ok: boolean; markedCount: number; unexplainedAbsentees: string[] }>('/api/warden/attendance', {
+      const res = await apiRequest<{ ok: boolean; markedCount?: number; count?: number; unexplainedAbsentees?: string[] }>('/api/warden/attendance', {
         method: 'POST',
         body: JSON.stringify({ hostelId: Number(hostelId), attDate, session, entries }),
       });
-      if (res.unexplainedAbsentees.length > 0) {
+      const markedCount = res.markedCount ?? res.count ?? entries.length;
+      const unexplained = Array.isArray(res.unexplainedAbsentees) ? res.unexplainedAbsentees : [];
+      if (unexplained.length > 0) {
         setNotice(
-          `Saved ${res.markedCount} record(s). Alert sent to Principal & Admin for ${res.unexplainedAbsentees.length} unexplained absence(s): ${res.unexplainedAbsentees.join(', ')}.`,
+          `Saved ${markedCount} record(s). Alert sent to Principal & Admin for ${unexplained.length} unexplained absence(s): ${unexplained.join(', ')}.`,
         );
       } else {
-        setNotice(`Saved ${res.markedCount} attendance record(s) for ${session.replace('_', ' ')} on ${attDate}.`);
+        setNotice(`Saved ${markedCount} attendance record(s) for ${session.replace('_', ' ')} on ${attDate}.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save attendance.');
@@ -282,7 +299,7 @@ export function HostelAttendanceModule({ schoolName }: { schoolName: string }) {
                 Monthly (30 Days)
               </button>
             </div>
-            {summary && summary.byStudent.length > 0 && (
+            {summary && Array.isArray(summary.byStudent) && summary.byStudent.length > 0 && (
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -317,7 +334,7 @@ export function HostelAttendanceModule({ schoolName }: { schoolName: string }) {
             )}
           </div>
 
-          {summary && (
+          {summary && summary.overall && (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
@@ -333,30 +350,34 @@ export function HostelAttendanceModule({ schoolName }: { schoolName: string }) {
                 ))}
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
-                    <tr>
-                      <th className="py-3 px-4">Student</th>
-                      <th className="py-3 px-4">Room</th>
-                      <th className="py-3 px-4">Present</th>
-                      <th className="py-3 px-4">Absent</th>
-                      <th className="py-3 px-4">Leave</th>
-                      <th className="py-3 px-4 text-right">Rate</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {summary.byStudent.map((s) => (
-                      <tr key={s.studentId}>
-                        <td className="py-2.5 px-4 font-medium">{s.fullName} <span className="text-xs font-mono text-slate-400">({s.admissionNo})</span></td>
-                        <td className="py-2.5 px-4 text-xs text-slate-500">{s.roomNumber}</td>
-                        <td className="py-2.5 px-4 font-mono text-xs">{s.present}</td>
-                        <td className="py-2.5 px-4 font-mono text-xs">{s.absent}</td>
-                        <td className="py-2.5 px-4 font-mono text-xs">{s.onLeave}</td>
-                        <td className="py-2.5 px-4 text-right font-mono text-xs font-bold">{s.attendanceRate}%</td>
+                {!Array.isArray(summary.byStudent) || summary.byStudent.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-slate-500">No attendance records found for this period.</div>
+                ) : (
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                      <tr>
+                        <th className="py-3 px-4">Student</th>
+                        <th className="py-3 px-4">Room</th>
+                        <th className="py-3 px-4">Present</th>
+                        <th className="py-3 px-4">Absent</th>
+                        <th className="py-3 px-4">Leave</th>
+                        <th className="py-3 px-4 text-right">Rate</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {summary.byStudent.map((s) => (
+                        <tr key={s.studentId}>
+                          <td className="py-2.5 px-4 font-medium">{s.fullName} <span className="text-xs font-mono text-slate-400">({s.admissionNo})</span></td>
+                          <td className="py-2.5 px-4 text-xs text-slate-500">{s.roomNumber || '—'}</td>
+                          <td className="py-2.5 px-4 font-mono text-xs">{s.present}</td>
+                          <td className="py-2.5 px-4 font-mono text-xs">{s.absent}</td>
+                          <td className="py-2.5 px-4 font-mono text-xs">{s.onLeave}</td>
+                          <td className="py-2.5 px-4 text-right font-mono text-xs font-bold">{s.attendanceRate}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </>
           )}

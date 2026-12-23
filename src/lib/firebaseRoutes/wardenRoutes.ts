@@ -1,6 +1,13 @@
 import { isAdminRoleKey } from '../../shared/rbac.ts';
 import {
+  calculateOccupancyRate,
+  getDateRangeForPeriod,
+  isLeaveOverdue,
+  summarizeHostelAttendance,
+} from '../../shared/warden.ts';
+import {
   type AnyRecord,
+  broadcastNotificationToRole,
   createDocWithId,
   listDocs,
   patchDoc,
@@ -50,7 +57,10 @@ export async function handleWardenRoutes(ctx: RouteContext): Promise<{ matched: 
   // /warden/dashboard
   if (method === 'GET' && path === '/warden/dashboard') {
     const today = new Date().toISOString().slice(0, 10);
-    const [hostels, rooms, allocs, students, att, leaves, complaints, maintenance, incidents] = await Promise.all([
+    const nowMs = Date.now();
+    const [assignments, users, hostels, rooms, allocs, students, att, leaves, complaints, maintenance, incidents] = await Promise.all([
+      listDocs<AnyRecord>('warden_assignments', [], 100).catch(() => []),
+      listDocs<AnyRecord>('users', [], 200).catch(() => []),
       listDocs<AnyRecord>('hostels', [], 100).catch(() => []),
       listDocs<AnyRecord>('hostel_rooms', [], 300).catch(() => []),
       listDocs<AnyRecord>('hostel_allocations', [], 500).catch(() => []),
@@ -62,31 +72,140 @@ export async function handleWardenRoutes(ctx: RouteContext): Promise<{ matched: 
       listDocs<AnyRecord>('hostel_incidents', [], 100).catch(() => []),
     ]);
     const stMap = new Map(students.map((s) => [num(s['id']), s]));
+    const hMap = new Map(hostels.map((h) => [num(h['id']), h]));
+    const rMap = new Map(rooms.map((r) => [num(r['id']), r]));
+    const uMap = new Map(users.map((u) => [num(u['id']), u]));
+
+    const mine = assignments
+      .filter((a) => isAdmin || num(a['wardenUserId']) === user.id)
+      .map((a) => ({
+        ...a,
+        wardenName: uMap.get(num(a['wardenUserId']))?.['fullName'] ?? '',
+        hostelName: hMap.get(num(a['hostelId']))?.['name'] ?? '',
+        hostelGenderType: hMap.get(num(a['hostelId']))?.['genderType'] ?? 'boys',
+      }));
+    const scope = {
+      isAdmin,
+      canAssignRooms: isAdmin || mine.some((a) => Boolean((a as AnyRecord)['canAssignRooms'])),
+      canApproveLeave: isAdmin || mine.length === 0 || mine.some((a) => Boolean((a as AnyRecord)['canApproveLeave'])),
+      canViewMedical: isAdmin || mine.some((a) => Boolean((a as AnyRecord)['canViewMedical'])),
+      canViewConfidentialIncidents: isAdmin || mine.some((a) => Boolean((a as AnyRecord)['canViewConfidentialIncidents'])),
+      assignments: mine,
+    };
+
     const activeAllocs = allocs.filter((a) => a['status'] !== 'released');
     const boysCount = activeAllocs.filter((a) => String(stMap.get(num(a['studentId']))?.['gender'] ?? '').toLowerCase() === 'male').length;
     const girlsCount = activeAllocs.filter((a) => String(stMap.get(num(a['studentId']))?.['gender'] ?? '').toLowerCase() === 'female').length;
     const totalBeds = rooms.reduce((s, r) => s + num(r['capacity']), 0);
+    const occupiedBeds = activeAllocs.length;
     const todayAtt = att.filter((a) => a['attDate'] === today);
+    const approvedLeaveStudentIds = new Set(
+      leaves.filter((l) => l['status'] === 'approved').map((l) => num(l['studentId'])),
+    );
+    const todaySummary = summarizeHostelAttendance(
+      todayAtt.map((a) => ({
+        status: String(a['status'] ?? ''),
+        hasApprovedLeave: approvedLeaveStudentIds.has(num(a['studentId'])),
+      })),
+    );
+    const overdueLeaves = leaves.filter((l) =>
+      isLeaveOverdue(String(l['status'] ?? ''), String(l['returnPlanned'] ?? ''), l['actualReturn'] as string | null | undefined, nowMs),
+    );
+    const pendingLeaves = leaves.filter((l) => l['status'] === 'pending');
+    const pendingComplaints = complaints.filter((c) => c['status'] !== 'resolved');
+    const pendingMaintenance = maintenance.filter((m) => m['status'] !== 'completed');
+
+    const alerts: Array<{ level: 'critical' | 'warning' | 'info'; title: string; detail: string; module: string }> = [];
+    if (todaySummary.unexplainedAbsences > 0) {
+      alerts.push({
+        level: 'critical',
+        title: `${todaySummary.unexplainedAbsences} unexplained hostel absence(s) today`,
+        detail: 'Follow up with affected students and notify guardians if needed.',
+        module: 'hostel_attendance',
+      });
+    }
+    if (overdueLeaves.length > 0) {
+      alerts.push({
+        level: 'warning',
+        title: `${overdueLeaves.length} overdue leave return(s)`,
+        detail: 'Approved leave or outpass return time has passed without check-in.',
+        module: 'hostel_leave',
+      });
+    }
+    if (pendingComplaints.length > 0) {
+      alerts.push({
+        level: 'info',
+        title: `${pendingComplaints.length} open hostel complaint(s)`,
+        detail: 'Review and update resolution status in Complaints & Discipline.',
+        module: 'hostel_complaints',
+      });
+    }
+
+    const hostelBreakdown = hostels.map((h) => {
+      const hRooms = rooms.filter((r) => num(r['hostelId']) === num(h['id']));
+      const hBeds = hRooms.reduce((sum, r) => sum + num(r['capacity']), 0);
+      const hOccupied = activeAllocs.filter((a) => num(a['hostelId']) === num(h['id'])).length;
+      return {
+        id: num(h['id']),
+        name: String(h['name'] ?? ''),
+        code: String(h['code'] ?? ''),
+        genderType: String(h['genderType'] ?? 'boys'),
+        roomCount: hRooms.length,
+        totalBeds: hBeds,
+        occupiedBeds: hOccupied,
+        occupancyRate: calculateOccupancyRate(hOccupied, hBeds),
+      };
+    });
 
     return {
       matched: true,
       data: {
-        totalStudents: activeAllocs.length,
-        boysCount,
-        girlsCount,
-        totalHostels: hostels.length,
-        totalRooms: rooms.length,
-        totalBeds,
-        occupiedBeds: activeAllocs.length,
-        availableBeds: Math.max(0, totalBeds - activeAllocs.length),
-        todayPresent: todayAtt.filter((a) => a['status'] === 'present').length,
-        todayAbsent: todayAtt.filter((a) => a['status'] === 'absent').length,
-        onApprovedLeave: leaves.filter((l) => l['status'] === 'approved').length,
-        pendingLeaves: leaves.filter((l) => l['status'] === 'pending').length,
-        pendingComplaints: complaints.filter((c) => c['status'] !== 'resolved').length,
-        openMaintenance: maintenance.filter((m) => m['status'] !== 'completed').length,
-        recentIncidents: incidents.slice(0, 6),
-        overdueLeaves: leaves.filter((l) => l['status'] === 'approved' && String(l['returnPlanned'] ?? '') < new Date().toISOString()),
+        portal: 'warden',
+        scope,
+        hasAssignments: isAdmin || mine.length > 0,
+        stats: {
+          totalStudents: activeAllocs.length,
+          boysCount,
+          girlsCount,
+          hostelCount: hostels.length,
+          totalRooms: rooms.length,
+          totalBeds,
+          occupiedBeds,
+          occupancyRate: calculateOccupancyRate(occupiedBeds, totalBeds),
+          todayPresent: todaySummary.present + todaySummary.late,
+          todayTotalMarked: todaySummary.total,
+          todayAttendanceRate: todaySummary.total > 0 ? todaySummary.attendanceRate : null,
+          absentToday: todaySummary.absent,
+          onApprovedLeave: approvedLeaveStudentIds.size,
+          pendingLeaves: pendingLeaves.length,
+          overdueLeaves: overdueLeaves.length,
+          pendingComplaints: pendingComplaints.length,
+          pendingMaintenance: pendingMaintenance.length,
+          recentIncidentsCount: incidents.length,
+        },
+        alerts,
+        recentIncidents: incidents.slice(0, 6).map((inc) => ({
+          id: num(inc['id']),
+          title: String(inc['title'] ?? ''),
+          severity: String(inc['severity'] ?? 'medium'),
+          incidentDate: String(inc['incidentDate'] ?? ''),
+          isConfidential: Boolean(inc['isConfidential']),
+          escalatedToPrincipal: Boolean(inc['escalatedToPrincipal']),
+          hostelName: String(hMap.get(num(inc['hostelId']))?.['name'] ?? ''),
+          studentName: String(stMap.get(num(inc['studentId']))?.['fullName'] ?? ''),
+        })),
+        pendingLeaveList: pendingLeaves.slice(0, 6).map((l) => ({
+          id: num(l['id']),
+          studentName: String(stMap.get(num(l['studentId']))?.['fullName'] ?? ''),
+          admissionNo: String(stMap.get(num(l['studentId']))?.['admissionNo'] ?? ''),
+          hostelName: String(hMap.get(num(l['hostelId']))?.['name'] ?? ''),
+          roomNumber: String(rMap.get(num(l['roomId']))?.['roomNumber'] ?? ''),
+          leaveType: String(l['leaveType'] ?? 'leave'),
+          destination: String(l['destination'] ?? ''),
+          departurePlanned: String(l['departurePlanned'] ?? ''),
+          returnPlanned: String(l['returnPlanned'] ?? ''),
+        })),
+        hostelBreakdown,
       },
     };
   }
@@ -362,55 +481,177 @@ export async function handleWardenRoutes(ctx: RouteContext): Promise<{ matched: 
 
   // Attendance
   if (method === 'GET' && path === '/warden/attendance') {
-    const [rows, students, hostels] = await Promise.all([
+    const [rows, students, hostels, rooms] = await Promise.all([
       listDocs<AnyRecord>('hostel_attendance', [], 500),
       listDocs<AnyRecord>('students', [], 500).catch(() => []),
       listDocs<AnyRecord>('hostels', [], 100).catch(() => []),
+      listDocs<AnyRecord>('hostel_rooms', [], 300).catch(() => []),
     ]);
     const stMap = new Map(students.map((s) => [num(s['id']), s]));
     const hMap = new Map(hostels.map((h) => [num(h['id']), String(h['name'])]));
+    const rMap = new Map(rooms.map((r) => [num(r['id']), String(r['roomNumber'] ?? '')]));
+    const hostelId = query.get('hostelId');
     const date = query.get('date');
     const session = query.get('session');
+    const filtered = rows
+      .filter(
+        (r) =>
+          (!hostelId || num(r['hostelId']) === num(hostelId)) &&
+          (!date || r['attDate'] === date) &&
+          (!session || r['session'] === session),
+      )
+      .map((r) => ({
+        ...r,
+        studentName: String(stMap.get(num(r['studentId']))?.['fullName'] ?? ''),
+        admissionNo: String(stMap.get(num(r['studentId']))?.['admissionNo'] ?? ''),
+        hostelName: hMap.get(num(r['hostelId'])) ?? '',
+        roomNumber: r['roomId'] ? rMap.get(num(r['roomId'])) ?? '' : '',
+      }));
+    filtered.sort((a, b) => String((b as AnyRecord)['attDate'] ?? '').localeCompare(String((a as AnyRecord)['attDate'] ?? '')));
     return {
       matched: true,
-      data: rows
-        .filter((r) => (!date || r['attDate'] === date) && (!session || r['session'] === session))
-        .map((r) => ({
-          ...r,
-          studentName: stMap.get(num(r['studentId']))?.['fullName'] ?? '',
-          admissionNo: stMap.get(num(r['studentId']))?.['admissionNo'] ?? '',
-          hostelName: hMap.get(num(r['hostelId'])) ?? '',
-        })),
+      data: filtered,
     };
   }
   if (method === 'POST' && path === '/warden/attendance') {
     const entries = Array.isArray(body['entries']) ? (body['entries'] as AnyRecord[]) : [];
+    const hostelId = num(body['hostelId']);
     const attDate = str(body['date'] || body['attDate'], 20) || new Date().toISOString().slice(0, 10);
     const session = str(body['session'] || 'night', 20);
+    const [existingRows, students, allocs, leaves] = await Promise.all([
+      listDocs<AnyRecord>('hostel_attendance', [], 500).catch(() => []),
+      listDocs<AnyRecord>('students', [], 500).catch(() => []),
+      listDocs<AnyRecord>('hostel_allocations', [], 500).catch(() => []),
+      listDocs<AnyRecord>('hostel_leave_requests', [], 300).catch(() => []),
+    ]);
+    const stMap = new Map(students.map((s) => [num(s['id']), s]));
+    const allocMap = new Map(allocs.filter((a) => a['status'] !== 'released').map((a) => [num(a['studentId']), a]));
+    const approvedLeaveIds = new Set(
+      leaves.filter((l) => l['status'] === 'approved').map((l) => num(l['studentId'])),
+    );
+    const existingByStudent = new Map<number, number>();
+    for (const r of existingRows) {
+      if (num(r['hostelId']) === hostelId && r['attDate'] === attDate && r['session'] === session) {
+        existingByStudent.set(num(r['studentId']), num(r['id']));
+      }
+    }
+
+    const unexplainedAbsentees: string[] = [];
     for (const e of entries) {
-      await createDocWithId('hostel_attendance', {
-        hostelId: num(body['hostelId'] ?? e['hostelId']),
-        roomId: e['roomId'] ? num(e['roomId']) : null,
-        studentId: num(e['studentId']),
+      const studentId = num(e['studentId']);
+      const entryHostelId = num(body['hostelId'] ?? e['hostelId']);
+      const status = str(e['status'] || 'present', 20);
+      const roomId = e['roomId'] ? num(e['roomId']) : allocMap.get(studentId)?.['roomId'] ? num(allocMap.get(studentId)?.['roomId']) : null;
+      const payload = {
+        hostelId: entryHostelId,
+        roomId,
+        studentId,
         attDate,
         session,
-        status: str(e['status'] || 'present', 20),
+        status,
         remarks: str(e['remarks'], 200),
         markedByName: user.fullName,
-      });
+      };
+      const existingId = existingByStudent.get(studentId);
+      if (existingId) {
+        await patchDoc('hostel_attendance', existingId, payload);
+      } else {
+        await createDocWithId('hostel_attendance', payload);
+      }
+      if (status === 'absent' && !approvedLeaveIds.has(studentId)) {
+        const studentName = String(stMap.get(studentId)?.['fullName'] ?? `Student #${studentId}`);
+        unexplainedAbsentees.push(studentName);
+      }
     }
-    return { matched: true, data: { ok: true, count: entries.length } };
+
+    if (unexplainedAbsentees.length > 0) {
+      const msg = `${unexplainedAbsentees.length} unexplained hostel absence(s) on ${attDate} (${session.replace('_', ' ')}): ${unexplainedAbsentees.join(', ')}.`;
+      await Promise.all([
+        broadcastNotificationToRole('principal', 'Unexplained Hostel Absence', msg, 'hostel'),
+        broadcastNotificationToRole('school_admin', 'Unexplained Hostel Absence', msg, 'hostel'),
+        broadcastNotificationToRole('super_admin', 'Unexplained Hostel Absence', msg, 'hostel'),
+      ]);
+    }
+
+    return { matched: true, data: { ok: true, markedCount: entries.length, unexplainedAbsentees } };
   }
   if (method === 'GET' && path === '/warden/attendance/summary') {
-    const rows = await listDocs<AnyRecord>('hostel_attendance', [], 500);
+    const period = query.get('period') === 'monthly' ? 'monthly' : 'weekly';
+    const hostelId = query.get('hostelId');
+    const { from, to } = getDateRangeForPeriod(period);
+    const [rows, students, allocs, rooms, leaves] = await Promise.all([
+      listDocs<AnyRecord>('hostel_attendance', [], 500),
+      listDocs<AnyRecord>('students', [], 500).catch(() => []),
+      listDocs<AnyRecord>('hostel_allocations', [], 500).catch(() => []),
+      listDocs<AnyRecord>('hostel_rooms', [], 300).catch(() => []),
+      listDocs<AnyRecord>('hostel_leave_requests', [], 300).catch(() => []),
+    ]);
+    const stMap = new Map(students.map((s) => [num(s['id']), s]));
+    const rMap = new Map(rooms.map((r) => [num(r['id']), String(r['roomNumber'] ?? '')]));
+    const allocRoomMap = new Map(
+      allocs
+        .filter((a) => a['status'] !== 'released')
+        .map((a) => [num(a['studentId']), rMap.get(num(a['roomId'])) ?? '']),
+    );
+    const approvedLeaveIds = new Set(
+      leaves.filter((l) => l['status'] === 'approved').map((l) => num(l['studentId'])),
+    );
+
+    const filtered = rows.filter((r) => {
+      const dateStr = String(r['attDate'] ?? '');
+      if (hostelId && num(r['hostelId']) !== num(hostelId)) return false;
+      return dateStr >= from && dateStr <= to;
+    });
+
+    const overall = summarizeHostelAttendance(
+      filtered.map((r) => ({
+        status: String(r['status'] ?? ''),
+        hasApprovedLeave: approvedLeaveIds.has(num(r['studentId'])),
+      })),
+    );
+
+    const grouped = new Map<number, AnyRecord[]>();
+    for (const r of filtered) {
+      const sid = num(r['studentId']);
+      const list = grouped.get(sid) ?? [];
+      list.push(r);
+      grouped.set(sid, list);
+    }
+
+    const byStudent = Array.from(grouped.entries())
+      .map(([studentId, entries]) => {
+        const stu = stMap.get(studentId);
+        const counts = summarizeHostelAttendance(
+          entries.map((r) => ({
+            status: String(r['status'] ?? ''),
+            hasApprovedLeave: approvedLeaveIds.has(studentId),
+          })),
+        );
+        const entryRoomId = entries.find((e) => e['roomId'])?.['roomId'];
+        const roomNumber = entryRoomId ? rMap.get(num(entryRoomId)) ?? allocRoomMap.get(studentId) ?? '' : allocRoomMap.get(studentId) ?? '';
+        return {
+          studentId,
+          fullName: String(stu?.['fullName'] ?? `Student #${studentId}`),
+          admissionNo: String(stu?.['admissionNo'] ?? ''),
+          roomNumber,
+          total: counts.total,
+          present: counts.present,
+          absent: counts.absent,
+          onLeave: counts.onLeave,
+          late: counts.late,
+          attendanceRate: counts.attendanceRate,
+        };
+      })
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+
     return {
       matched: true,
       data: {
-        total: rows.length,
-        present: rows.filter((r) => r['status'] === 'present').length,
-        absent: rows.filter((r) => r['status'] === 'absent').length,
-        onLeave: rows.filter((r) => r['status'] === 'on_leave').length,
-        medical: rows.filter((r) => r['status'] === 'medical').length,
+        period,
+        from,
+        to,
+        overall,
+        byStudent,
       },
     };
   }

@@ -16,7 +16,7 @@ service cloud.firestore {
     function isSignedIn() { return request.auth != null; }
     function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
     function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'killer010312@gmail.com';
+      return isVerified() && request.auth.token.email is string && request.auth.token.email.lower() == 'killer010312@gmail.com';
     }
     function isAdmin() {
       return isBootstrappedAdmin() || (
@@ -305,9 +305,11 @@ service cloud.firestore {
           isAdmin() || (
             request.auth.uid == uid &&
             incoming().uid == request.auth.uid &&
-            incoming().email == request.auth.token.email &&
+            request.auth.token.email is string &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
             exists(/databases/$(database)/documents/users/$(incoming().userId)) &&
-            get(/databases/$(database)/documents/users/$(incoming().userId)).data.email == request.auth.token.email &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.email is string &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.email.lower() == request.auth.token.email.lower() &&
             get(/databases/$(database)/documents/users/$(incoming().userId)).data.roleKey == incoming().roleKey &&
             get(/databases/$(database)/documents/users/$(incoming().userId)).data.isActive == true
           )
@@ -391,7 +393,8 @@ service cloud.firestore {
         canReadModule('teachers') ||
         canReadModule('staff') ||
         canReadModule('hostel') ||
-        (isVerified() && (existing().authUid == request.auth.uid || existing().email == request.auth.token.email))
+        (hasProfile() && myUserIdStr() == userId) ||
+        (isVerified() && (existing().authUid == request.auth.uid || (existing().email is string && request.auth.token.email is string && existing().email.lower() == request.auth.token.email.lower())))
       );
       allow list: if (
         canReadModule('settings') ||
@@ -421,7 +424,9 @@ service cloud.firestore {
           canWriteModule('staff') ||
           (
             isVerified() &&
-            existing().email == request.auth.token.email &&
+            existing().email is string &&
+            request.auth.token.email is string &&
+            existing().email.lower() == request.auth.token.email.lower() &&
             incoming().roleKey == existing().roleKey &&
             incoming().isActive == existing().isActive &&
             incoming().diff(existing()).affectedKeys().hasOnly(['authUid', 'fullName', 'photoUrl', 'updatedAt'])
@@ -482,21 +487,39 @@ service cloud.firestore {
         canReadModule('learning') ||
         canReadModule('library') ||
         canReadModule('transport') ||
-        canReadModule('frontdesk');
+        canReadModule('frontdesk') ||
+        (hasProfile() && myUserIdStr().matches('^[0-9]+$') && existing().userId == int(myUserIdStr()));
       allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('students');
       allow delete: if isValidId(docId) && canWriteModule('students');
     }
 
     match /teachers/{docId} {
-      allow get: if isValidId(docId) && (canReadModule('teachers') || canReadModule('academics') || canReadModule('timetable'));
-      allow list: if canReadModule('teachers') || canReadModule('academics') || canReadModule('timetable') || canReadModule('attendance') || canReadModule('exams') || canReadModule('library');
+      allow get: if isValidId(docId) && (
+        canReadModule('teachers') ||
+        canReadModule('academics') ||
+        canReadModule('timetable') ||
+        (hasProfile() && string(existing().userId) == myUserIdStr())
+      );
+      allow list: if canReadModule('teachers') ||
+        canReadModule('academics') ||
+        canReadModule('timetable') ||
+        canReadModule('attendance') ||
+        canReadModule('exams') ||
+        canReadModule('library') ||
+        (hasProfile() && myUserIdStr().matches('^[0-9]+$') && existing().userId == int(myUserIdStr()));
       allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('teachers');
       allow delete: if isValidId(docId) && canWriteModule('teachers');
     }
 
     match /staff/{docId} {
-      allow get: if isValidId(docId) && (canReadModule('staff') || canReadModule('attendance'));
-      allow list: if canReadModule('staff') || canReadModule('attendance');
+      allow get: if isValidId(docId) && (
+        canReadModule('staff') ||
+        canReadModule('attendance') ||
+        (hasProfile() && string(existing().userId) == myUserIdStr())
+      );
+      allow list: if canReadModule('staff') ||
+        canReadModule('attendance') ||
+        (hasProfile() && myUserIdStr().matches('^[0-9]+$') && existing().userId == int(myUserIdStr()));
       allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('staff');
       allow delete: if isValidId(docId) && canWriteModule('staff');
     }

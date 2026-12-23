@@ -4,11 +4,21 @@ import {
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc, where } from 'firebase/firestore';
-import { BUILT_IN_ROLES, DEFAULT_GRADING_SCALE } from '../shared/rbac.ts';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { BUILT_IN_ROLES, DEFAULT_GRADING_SCALE, hasPermission } from '../shared/rbac.ts';
 import type { PortalKey, RoleRecord, UserSession } from '../shared/types.ts';
 import { ADMIN_EMAIL, OperationType, auth, db, googleProvider, handleFirestoreError } from './firebase.ts';
-import { type AnyRecord, getDocData, listDocs, nextId, recordAudit } from './firebaseDb.ts';
+import { type AnyRecord, cleanRecord, getDocData, listDocs, nextId, recordAudit } from './firebaseDb.ts';
 
 let cachedSession: UserSession | null = null;
 let cachedFirebaseUser: FirebaseUser | null = null;
@@ -129,37 +139,76 @@ export async function resolveUserSession(fbUser: FirebaseUser): Promise<UserSess
 
   const isBootstrapped = email === ADMIN_EMAIL.toLowerCase();
 
+  const VALID_PORTALS: PortalKey[] = ['office', 'teacher', 'student', 'staff', 'warden', 'parent'];
+
   // Check if auth_profiles/{uid} already exists
-  const profile = await getDocData<AnyRecord>('auth_profiles', fbUser.uid).catch(() => null);
-  if (profile && profile['isActive'] === true) {
+  let profile: AnyRecord | null = null;
+  let profileExists = false;
+  try {
+    const profileSnap = await getDoc(doc(db, 'auth_profiles', fbUser.uid));
+    if (profileSnap.exists()) {
+      profileExists = true;
+      profile = profileSnap.data() as AnyRecord;
+    }
+  } catch {
+    profile = null;
+  }
+
+  if (profileExists) {
+    if (!profile || profile['isActive'] !== true) {
+      return null;
+    }
     const roleMap = await getRoleMap();
     const roleKey = String(profile['roleKey'] || (isBootstrapped ? 'super_admin' : 'student'));
     const role = roleMap.get(roleKey);
-    const userId = Number(profile['userId']);
-    const [userDoc, students, teachers, staffList] = await Promise.all([
-      getDocData<AnyRecord>('users', userId).catch(() => null),
-      listDocs<AnyRecord>('students', [], 300).catch(() => []),
-      listDocs<AnyRecord>('teachers', [], 200).catch(() => []),
-      listDocs<AnyRecord>('staff', [], 200).catch(() => []),
+    const portal = (role?.portal ?? profile['portal'] ?? 'office') as PortalKey;
+    const userDocId = String(profile['userId'] ?? '');
+    const numericUserId = Number(userDocId) || 0;
+
+    let userDoc: AnyRecord | null = null;
+    if (userDocId) {
+      try {
+        const userSnap = await getDoc(doc(db, 'users', userDocId));
+        if (userSnap.exists()) {
+          userDoc = cleanRecord<AnyRecord>(userSnap.data() as AnyRecord);
+        }
+      } catch {
+        userDoc = null;
+      }
+    }
+
+    const resolvedUserId = Number(userDoc?.['id'] ?? numericUserId) || 0;
+    const findLinkedId = async (col: 'students' | 'teachers' | 'staff', shouldCheck: boolean): Promise<number | null> => {
+      if (!shouldCheck || !resolvedUserId) return null;
+      try {
+        const snap = await getDocs(query(collection(db, col), where('userId', '==', resolvedUserId), limit(5)));
+        const match = snap.docs.find((d) => !d.data()?.['deletedAt']);
+        return match ? Number(match.data()?.['id'] ?? match.id) || null : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const [linkedStudentId, linkedTeacherId, linkedStaffId] = await Promise.all([
+      findLinkedId('students', portal === 'student' || hasPermission(role?.permissions, 'students', 'read')),
+      findLinkedId('teachers', portal === 'teacher' || hasPermission(role?.permissions, 'teachers', 'read')),
+      findLinkedId('staff', portal === 'staff' || portal === 'warden' || hasPermission(role?.permissions, 'staff', 'read')),
     ]);
-    const linkedStudent = students.find((s) => Number(s['userId']) === userId && !s['deletedAt']);
-    const linkedTeacher = teachers.find((t) => Number(t['userId']) === userId && !t['deletedAt']);
-    const linkedStaff = staffList.find((s) => Number(s['userId']) === userId && !s['deletedAt']);
 
     const session: UserSession = {
-      id: userId,
+      id: resolvedUserId,
       fullName: String(userDoc?.['fullName'] ?? profile['fullName'] ?? fbUser.displayName ?? email),
       email,
       identifier: userDoc?.['identifier'] ? String(userDoc['identifier']) : null,
       roleKey,
       roleLabel: role?.label ?? roleKey,
-      portal: (role?.portal ?? profile['portal'] ?? 'office') as PortalKey,
+      portal,
       permissions: role?.permissions ?? {},
       isActive: true,
       photoUrl: userDoc?.['photoUrl'] ? String(userDoc['photoUrl']) : fbUser.photoURL ?? null,
-      linkedStudentId: linkedStudent ? Number(linkedStudent['id']) : null,
-      linkedTeacherId: linkedTeacher ? Number(linkedTeacher['id']) : null,
-      linkedStaffId: linkedStaff ? Number(linkedStaff['id']) : null,
+      linkedStudentId,
+      linkedTeacherId,
+      linkedStaffId,
       sessionVersion: Number(userDoc?.['sessionVersion'] ?? 1),
       mustChangePassword: false,
     };
@@ -168,39 +217,60 @@ export async function resolveUserSession(fbUser: FirebaseUser): Promise<UserSess
   }
 
   // Otherwise check if a pre-created user matches this verified email
-  const matches = await listDocs<AnyRecord>('users', [where('email', '==', email)], 10).catch(() => []);
-  const matched = matches.find((u) => u['isActive'] === true && !u['deletedAt']);
+  const matchedEntry = await (async (): Promise<{ docId: string; data: AnyRecord } | null> => {
+    try {
+      const snap = await getDocs(query(collection(db, 'users'), where('email', '==', email), limit(10)));
+      const found = snap.docs.find((d) => {
+        const data = d.data() as AnyRecord;
+        return data['isActive'] === true && !data['deletedAt'];
+      });
+      return found ? { docId: found.id, data: found.data() as AnyRecord } : null;
+    } catch {
+      return null;
+    }
+  })();
 
-  if (matched) {
+  if (matchedEntry) {
+    const matched = matchedEntry.data;
+    const userDocId = matchedEntry.docId;
     const roleMap = await getRoleMap();
-    const roleKey = String(matched['roleKey']);
+    const roleKey = String(matched['roleKey'] || 'staff').trim();
     const role = roleMap.get(roleKey);
-    const portal = (role?.portal ?? 'staff') as PortalKey;
-    const userIdStr = String(matched['id']);
+    const candidatePortal = (role?.portal ?? 'staff') as PortalKey;
+    const portal: PortalKey = VALID_PORTALS.includes(candidatePortal) ? candidatePortal : 'staff';
+    const safeFullName = String(matched['fullName'] ?? fbUser.displayName ?? email).trim().slice(0, 160) || email.slice(0, 160);
 
     try {
       await setDoc(doc(db, 'auth_profiles', fbUser.uid), {
         uid: fbUser.uid,
-        userId: userIdStr,
+        userId: userDocId,
         email,
-        fullName: String(matched['fullName'] ?? fbUser.displayName ?? email).slice(0, 160),
+        fullName: safeFullName,
         roleKey,
         portal,
         isActive: true,
         updatedAt: serverTimestamp(),
       });
-      await setDoc(
-        doc(db, 'users', userIdStr),
-        { authUid: fbUser.uid, updatedAt: serverTimestamp() },
-        { merge: true },
-      );
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `auth_profiles/${fbUser.uid}`);
     }
 
+    if (matched['authUid'] !== fbUser.uid) {
+      try {
+        await setDoc(
+          doc(db, 'users', userDocId),
+          { authUid: fbUser.uid, updatedAt: serverTimestamp() },
+          { merge: true },
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${userDocId}`);
+      }
+    }
+
+    const numericId = Number(matched['id'] ?? userDocId) || 0;
     const session: UserSession = {
-      id: Number(matched['id']),
-      fullName: String(matched['fullName'] ?? fbUser.displayName ?? email),
+      id: numericId,
+      fullName: safeFullName,
       email,
       identifier: matched['identifier'] ? String(matched['identifier']) : null,
       roleKey,
