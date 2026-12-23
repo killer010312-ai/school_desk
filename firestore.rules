@@ -1,0 +1,798 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'killer010312@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function hasProfile() {
+      return isVerified() && exists(/databases/$(database)/documents/auth_profiles/$(request.auth.uid));
+    }
+    function myProfile() {
+      return get(/databases/$(database)/documents/auth_profiles/$(request.auth.uid)).data;
+    }
+    function isActiveMember() {
+      return isAdmin() || (hasProfile() && myProfile().isActive == true);
+    }
+    function myRoleKey() {
+      return isActiveMember() && hasProfile() ? myProfile().roleKey : '';
+    }
+    function myUserIdStr() {
+      return hasProfile() ? myProfile().userId : '';
+    }
+    function roleDoc(rk) {
+      return get(/databases/$(database)/documents/roles/$(rk)).data;
+    }
+    function canReadModule(mod) {
+      return isAdmin() || (
+        isActiveMember() &&
+        myRoleKey() != '' &&
+        exists(/databases/$(database)/documents/roles/$(myRoleKey())) &&
+        (
+          roleDoc(myRoleKey()).permissions[mod].read == true ||
+          roleDoc(myRoleKey()).permissions[mod].write == true
+        )
+      );
+    }
+    function canWriteModule(mod) {
+      return isAdmin() || (
+        isActiveMember() &&
+        myRoleKey() != '' &&
+        exists(/databases/$(database)/documents/roles/$(myRoleKey())) &&
+        roleDoc(myRoleKey()).permissions[mod].write == true
+      );
+    }
+    function isNonEmptyStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isOptNum(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] == null || data[key] is bool;
+    }
+    function isOptList(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is list && data[key].size() <= maxLen);
+    }
+    function isValidRoleKey(v) {
+      return v is string && v.size() >= 1 && v.size() <= 64 && v.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidPortal(v) {
+      return v in ['office', 'teacher', 'student', 'staff', 'warden', 'parent'];
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminMarker(d) {
+      return d.keys().hasAll(['email', 'grantedAt']) &&
+        d.keys().hasOnly(['email', 'grantedAt']) &&
+        isNonEmptyStr(d.email, 3, 200) &&
+        d.grantedAt == request.time;
+    }
+
+    function isValidAuthProfile(d) {
+      return d.keys().hasAll(['uid', 'userId', 'email', 'fullName', 'roleKey', 'portal', 'isActive', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'userId', 'email', 'fullName', 'roleKey', 'portal', 'isActive', 'updatedAt']) &&
+        isValidId(d.uid) &&
+        isValidId(d.userId) &&
+        isNonEmptyStr(d.email, 3, 200) &&
+        isNonEmptyStr(d.fullName, 1, 160) &&
+        isValidRoleKey(d.roleKey) &&
+        isValidPortal(d.portal) &&
+        d.isActive is bool &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidPublicConfig(d) {
+      return d.keys().hasAll(['updatedAt']) &&
+        d.size() <= 40 &&
+        d.updatedAt == request.time &&
+        isOptStr(d, 'schoolName', 200) &&
+        isOptStr(d, 'tagline', 300) &&
+        isOptStr(d, 'logoUrl', 200000) &&
+        isOptStr(d, 'address', 300) &&
+        isOptStr(d, 'phone', 60) &&
+        isOptStr(d, 'email', 200) &&
+        isOptStr(d, 'website', 240) &&
+        isOptStr(d, 'currency', 12) &&
+        isOptStr(d, 'overview', 4000) &&
+        isOptStr(d, 'vision', 3000) &&
+        isOptStr(d, 'mission', 3000) &&
+        isOptStr(d, 'philosophy', 3000) &&
+        isOptStr(d, 'residentialLife', 3000) &&
+        isOptStr(d, 'academicExcellence', 3000) &&
+        isOptStr(d, 'studentDevelopment', 3000) &&
+        isOptStr(d, 'disciplineValues', 3000) &&
+        isOptStr(d, 'heroVideoUrl', 500) &&
+        isOptStr(d, 'contactAddress', 300) &&
+        isOptStr(d, 'contactPhone', 60) &&
+        isOptStr(d, 'contactEmail', 160) &&
+        isOptStr(d, 'officeHours', 160) &&
+        isOptStr(d, 'mapNote', 400) &&
+        isOptList(d, 'workingDays', 7) &&
+        isOptList(d, 'gradingScale', 20) &&
+        isOptBool(d, 'initialized');
+    }
+
+    function isValidFacility(d) {
+      return d.keys().hasAll(['id', 'slug', 'title', 'isVisible', 'updatedAt']) &&
+        d.size() <= 15 &&
+        d.id is number &&
+        isNonEmptyStr(d.slug, 1, 100) &&
+        isNonEmptyStr(d.title, 1, 140) &&
+        isOptStr(d, 'category', 80) &&
+        isOptStr(d, 'summary', 600) &&
+        isOptStr(d, 'details', 2500) &&
+        isOptStr(d, 'imageUrl', 200000) &&
+        isOptNum(d, 'sortOrder') &&
+        d.isVisible is bool &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidHighlight(d) {
+      return d.keys().hasAll(['id', 'kind', 'title', 'createdAt']) &&
+        d.size() <= 15 &&
+        d.id is number &&
+        d.kind in ['achievement', 'gallery'] &&
+        isNonEmptyStr(d.title, 1, 160) &&
+        isOptStr(d, 'subtitle', 200) &&
+        isOptStr(d, 'description', 2000) &&
+        isOptStr(d, 'dateLabel', 80) &&
+        isOptStr(d, 'category', 80) &&
+        isOptStr(d, 'imageUrl', 200000) &&
+        isOptNum(d, 'sortOrder');
+    }
+
+    function isValidEnquiryCreate(d) {
+      return d.keys().hasAll(['callerName', 'enquiryType', 'message', 'status', 'createdAt']) &&
+        d.keys().hasOnly(['id', 'callerName', 'phone', 'email', 'enquiryType', 'message', 'followUpDate', 'status', 'createdAt']) &&
+        isOptNum(d, 'id') &&
+        isNonEmptyStr(d.callerName, 2, 120) &&
+        isOptStr(d, 'phone', 40) &&
+        isOptStr(d, 'email', 160) &&
+        isNonEmptyStr(d.enquiryType, 1, 60) &&
+        isNonEmptyStr(d.message, 1, 2000) &&
+        isOptStr(d, 'followUpDate', 40) &&
+        d.status == 'open' &&
+        d.createdAt == request.time;
+    }
+
+    function isValidEnquiryUpdate(d) {
+      return d.keys().hasAll(['callerName', 'enquiryType', 'message', 'status', 'createdAt']) &&
+        d.size() <= 12 &&
+        isNonEmptyStr(d.callerName, 2, 120) &&
+        isOptStr(d, 'phone', 40) &&
+        isOptStr(d, 'email', 160) &&
+        isNonEmptyStr(d.enquiryType, 1, 60) &&
+        isNonEmptyStr(d.message, 1, 2000) &&
+        isOptStr(d, 'followUpDate', 40) &&
+        d.status in ['open', 'follow_up', 'resolved'];
+    }
+
+    function isValidRoleDoc(d) {
+      return d.keys().hasAll(['id', 'roleKey', 'label', 'portal', 'isSystem', 'permissions', 'updatedAt']) &&
+        d.keys().hasOnly(['id', 'roleKey', 'label', 'portal', 'description', 'isSystem', 'permissions', 'updatedAt']) &&
+        d.id is number &&
+        isValidRoleKey(d.roleKey) &&
+        isNonEmptyStr(d.label, 1, 100) &&
+        isValidPortal(d.portal) &&
+        isOptStr(d, 'description', 500) &&
+        d.isSystem is bool &&
+        d.permissions is map &&
+        d.permissions.size() <= 60 &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidUserDoc(d) {
+      return d.keys().hasAll(['id', 'fullName', 'roleKey', 'isActive', 'createdAt', 'updatedAt']) &&
+        d.size() <= 20 &&
+        d.id is number &&
+        isNonEmptyStr(d.fullName, 1, 160) &&
+        isValidRoleKey(d.roleKey) &&
+        d.isActive is bool &&
+        isOptStr(d, 'authUid', 128) &&
+        isOptStr(d, 'email', 200) &&
+        isOptStr(d, 'identifier', 80) &&
+        isOptStr(d, 'photoUrl', 200000) &&
+        isOptNum(d, 'sessionVersion') &&
+        isOptStr(d, 'deletedAt', 64) &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidDomainDoc(d) {
+      return d.keys().hasAll(['id', 'updatedAt']) &&
+        d.size() <= 45 &&
+        d.id is number &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidNotebook(d) {
+      return d.keys().hasAll(['id', 'ownerUserId', 'ownerAuthUid', 'title', 'paperStyle', 'createdAt', 'updatedAt']) &&
+        d.size() <= 14 &&
+        d.id is number &&
+        d.ownerUserId is number &&
+        isValidId(d.ownerAuthUid) &&
+        isNonEmptyStr(d.title, 1, 160) &&
+        isOptStr(d, 'coverColor', 32) &&
+        d.paperStyle in ['ruled', 'plain', 'grid', 'dotted', 'graph'] &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidNotebookPage(d) {
+      return d.keys().hasAll(['id', 'notebookId', 'ownerAuthUid', 'pageNumber', 'updatedAt']) &&
+        d.size() <= 15 &&
+        d.id is number &&
+        d.notebookId is number &&
+        isValidId(d.ownerAuthUid) &&
+        d.pageNumber is number &&
+        isOptStr(d, 'title', 160) &&
+        isOptStr(d, 'contentText', 50000) &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll(['id', 'userId', 'title', 'message', 'isRead', 'createdAt']) &&
+        d.size() <= 12 &&
+        d.id is number &&
+        d.userId is number &&
+        isOptStr(d, 'recipientAuthUid', 128) &&
+        isNonEmptyStr(d.title, 1, 160) &&
+        isNonEmptyStr(d.message, 1, 1000) &&
+        isOptStr(d, 'category', 64) &&
+        d.isRead is bool;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['id', 'actorAuthUid', 'action', 'entityType', 'createdAt']) &&
+        d.size() <= 14 &&
+        d.id is number &&
+        d.actorAuthUid == request.auth.uid &&
+        isOptNum(d, 'userId') &&
+        isOptStr(d, 'userName', 160) &&
+        isOptStr(d, 'userRole', 64) &&
+        isNonEmptyStr(d.action, 1, 100) &&
+        isNonEmptyStr(d.entityType, 1, 80) &&
+        isOptStr(d, 'entityId', 80) &&
+        isOptStr(d, 'details', 1000) &&
+        d.createdAt == request.time;
+    }
+
+    function isValidCounter(d) {
+      return d.keys().hasAll(['value', 'updatedAt']) &&
+        d.keys().hasOnly(['value', 'updatedAt']) &&
+        d.value is number &&
+        d.value >= 1 &&
+        d.updatedAt == request.time;
+    }
+
+    // 4. Admins & Auth Identity Mapping
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isVerified() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isValidAdminMarker(incoming()) &&
+        (isAdmin() || (isBootstrappedAdmin() && request.auth.uid == uid));
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminMarker(incoming());
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    match /auth_profiles/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isVerified() && request.auth.uid == uid));
+      allow list: if isAdmin() || canReadModule('settings');
+      allow create: if isValidId(uid) &&
+        isVerified() &&
+        isValidAuthProfile(incoming()) && (
+          isAdmin() || (
+            request.auth.uid == uid &&
+            incoming().uid == request.auth.uid &&
+            incoming().email == request.auth.token.email &&
+            exists(/databases/$(database)/documents/users/$(incoming().userId)) &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.email == request.auth.token.email &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.roleKey == incoming().roleKey &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.isActive == true
+          )
+        );
+      allow update: if isValidId(uid) &&
+        isVerified() &&
+        isValidAuthProfile(incoming()) && (
+          isAdmin() || (
+            request.auth.uid == uid &&
+            incoming().roleKey == existing().roleKey &&
+            incoming().portal == existing().portal &&
+            incoming().isActive == existing().isActive &&
+            incoming().userId == existing().userId &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 5. Public Non-PII Website Config & Content
+    match /public_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isValidId(configId) &&
+        isValidPublicConfig(incoming()) &&
+        (canWriteModule('settings') || (configId == 'site_stats' && isActiveMember()));
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /site_facilities/{facilityId} {
+      allow get: if isValidId(facilityId);
+      allow list: if existing().isVisible == true || canReadModule('settings');
+      allow create, update: if isValidId(facilityId) && isValidFacility(incoming()) && canWriteModule('settings');
+      allow delete: if isValidId(facilityId) && canWriteModule('settings');
+    }
+
+    match /site_highlights/{highlightId} {
+      allow get: if isValidId(highlightId);
+      allow list: if existing().kind in ['achievement', 'gallery'] || canReadModule('settings');
+      allow create: if isValidId(highlightId) && isValidHighlight(incoming()) && incoming().createdAt == request.time && canWriteModule('settings');
+      allow update: if isValidId(highlightId) && isValidHighlight(incoming()) && incoming().createdAt == existing().createdAt && canWriteModule('settings');
+      allow delete: if isValidId(highlightId) && canWriteModule('settings');
+    }
+
+    match /school_events/{eventId} {
+      allow get: if isValidId(eventId) && (existing().isPublic == true || isActiveMember());
+      allow list: if existing().isPublic == true || isActiveMember();
+      allow create, update: if isValidId(eventId) && isValidDomainDoc(incoming()) && canWriteModule('announcements');
+      allow delete: if isValidId(eventId) && canWriteModule('announcements');
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().audience == 'all' || isActiveMember());
+      allow list: if existing().audience == 'all' || isActiveMember();
+      allow create, update: if isValidId(announcementId) && isValidDomainDoc(incoming()) && canWriteModule('announcements');
+      allow delete: if isValidId(announcementId) && canWriteModule('announcements');
+    }
+
+    // 6. Public Admission Enquiries (public create, restricted read/update)
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && canReadModule('frontdesk');
+      allow list: if canReadModule('frontdesk');
+      allow create: if isValidId(enquiryId) && isValidEnquiryCreate(incoming());
+      allow update: if isValidId(enquiryId) && isValidEnquiryUpdate(incoming()) && incoming().createdAt == existing().createdAt && canWriteModule('frontdesk');
+      allow delete: if isValidId(enquiryId) && canWriteModule('frontdesk');
+    }
+
+    // 7. RBAC Roles & Private Users
+    match /roles/{roleKey} {
+      allow get: if isValidId(roleKey) && isVerified();
+      allow list: if isVerified();
+      allow create, update: if isValidId(roleKey) && isValidRoleDoc(incoming()) && isAdmin();
+      allow delete: if isValidId(roleKey) && isAdmin() && existing().isSystem == false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        canReadModule('settings') ||
+        canReadModule('students') ||
+        canReadModule('teachers') ||
+        canReadModule('staff') ||
+        canReadModule('hostel') ||
+        (isVerified() && (existing().authUid == request.auth.uid || existing().email == request.auth.token.email))
+      );
+      allow list: if (
+        canReadModule('settings') ||
+        canReadModule('students') ||
+        canReadModule('teachers') ||
+        canReadModule('staff') ||
+        canReadModule('hostel') ||
+        (isVerified() && existing().email == request.auth.token.email)
+      );
+      allow create: if isValidId(userId) &&
+        isValidUserDoc(incoming()) &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          canWriteModule('settings') ||
+          canWriteModule('students') ||
+          canWriteModule('teachers') ||
+          canWriteModule('staff')
+        );
+      allow update: if isValidId(userId) &&
+        isValidUserDoc(incoming()) &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          canWriteModule('settings') ||
+          canWriteModule('students') ||
+          canWriteModule('teachers') ||
+          canWriteModule('staff') ||
+          (
+            isVerified() &&
+            existing().email == request.auth.token.email &&
+            incoming().roleKey == existing().roleKey &&
+            incoming().isActive == existing().isActive &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['authUid', 'fullName', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 8. Core Academic, People & Operational Collections
+    match /academic_years/{docId} {
+      allow get: if isValidId(docId) && isActiveMember();
+      allow list: if isActiveMember();
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('settings');
+      allow delete: if isValidId(docId) && canWriteModule('settings');
+    }
+
+    match /classes/{docId} {
+      allow get: if isValidId(docId) && isActiveMember();
+      allow list: if isActiveMember();
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('academics');
+      allow delete: if isValidId(docId) && canWriteModule('academics');
+    }
+
+    match /sections/{docId} {
+      allow get: if isValidId(docId) && isActiveMember();
+      allow list: if isActiveMember();
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('academics');
+      allow delete: if isValidId(docId) && canWriteModule('academics');
+    }
+
+    match /subjects/{docId} {
+      allow get: if isValidId(docId) && isActiveMember();
+      allow list: if isActiveMember();
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('academics');
+      allow delete: if isValidId(docId) && canWriteModule('academics');
+    }
+
+    match /teacher_assignments/{docId} {
+      allow get: if isValidId(docId) && isActiveMember();
+      allow list: if isActiveMember();
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('academics');
+      allow delete: if isValidId(docId) && canWriteModule('academics');
+    }
+
+    match /students/{docId} {
+      allow get: if isValidId(docId) && (
+        canReadModule('students') ||
+        canReadModule('hostel') ||
+        canReadModule('fees') ||
+        canReadModule('attendance') ||
+        (hasProfile() && string(existing().userId) == myUserIdStr())
+      );
+      allow list: if canReadModule('students') ||
+        canReadModule('hostel') ||
+        canReadModule('fees') ||
+        canReadModule('attendance') ||
+        canReadModule('exams') ||
+        canReadModule('learning') ||
+        canReadModule('library') ||
+        canReadModule('transport') ||
+        canReadModule('frontdesk');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('students');
+      allow delete: if isValidId(docId) && canWriteModule('students');
+    }
+
+    match /teachers/{docId} {
+      allow get: if isValidId(docId) && (canReadModule('teachers') || canReadModule('academics') || canReadModule('timetable'));
+      allow list: if canReadModule('teachers') || canReadModule('academics') || canReadModule('timetable') || canReadModule('attendance') || canReadModule('exams') || canReadModule('library');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('teachers');
+      allow delete: if isValidId(docId) && canWriteModule('teachers');
+    }
+
+    match /staff/{docId} {
+      allow get: if isValidId(docId) && (canReadModule('staff') || canReadModule('attendance'));
+      allow list: if canReadModule('staff') || canReadModule('attendance');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('staff');
+      allow delete: if isValidId(docId) && canWriteModule('staff');
+    }
+
+    match /timetables/{docId} {
+      allow get: if isValidId(docId) && canReadModule('timetable');
+      allow list: if canReadModule('timetable');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('timetable');
+      allow delete: if isValidId(docId) && canWriteModule('timetable');
+    }
+
+    match /attendance/{docId} {
+      allow get: if isValidId(docId) && canReadModule('attendance');
+      allow list: if canReadModule('attendance');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('attendance');
+      allow delete: if isValidId(docId) && canWriteModule('attendance');
+    }
+
+    // 9. Owner-Scoped Digital Notebooks
+    match /notebooks/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isVerified() && existing().ownerAuthUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().ownerAuthUid == request.auth.uid);
+      allow create: if isValidId(docId) &&
+        isVerified() &&
+        isValidNotebook(incoming()) &&
+        incoming().ownerAuthUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(docId) &&
+        isVerified() &&
+        isValidNotebook(incoming()) &&
+        incoming().ownerAuthUid == existing().ownerAuthUid &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || existing().ownerAuthUid == request.auth.uid);
+      allow delete: if isValidId(docId) && (isAdmin() || (isVerified() && existing().ownerAuthUid == request.auth.uid));
+    }
+
+    match /notebook_pages/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isVerified() && existing().ownerAuthUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().ownerAuthUid == request.auth.uid);
+      allow create: if isValidId(docId) &&
+        isVerified() &&
+        isValidNotebookPage(incoming()) &&
+        incoming().ownerAuthUid == request.auth.uid &&
+        exists(/databases/$(database)/documents/notebooks/$(string(incoming().notebookId))) &&
+        get(/databases/$(database)/documents/notebooks/$(string(incoming().notebookId))).data.ownerAuthUid == request.auth.uid;
+      allow update: if isValidId(docId) &&
+        isVerified() &&
+        isValidNotebookPage(incoming()) &&
+        incoming().ownerAuthUid == existing().ownerAuthUid &&
+        (isAdmin() || existing().ownerAuthUid == request.auth.uid);
+      allow delete: if isValidId(docId) && (isAdmin() || (isVerified() && existing().ownerAuthUid == request.auth.uid));
+    }
+
+    // 10. Learning, Exams, Finance, Library, Transport, Reception, IT & Tasks
+    match /classwork/{docId} {
+      allow get, list: if canReadModule('learning');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('learning');
+      allow delete: if isValidId(docId) && canWriteModule('learning');
+    }
+    match /classwork_notes/{docId} {
+      allow get, list: if canReadModule('learning');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('learning');
+      allow delete: if isValidId(docId) && canWriteModule('learning');
+    }
+    match /homework/{docId} {
+      allow get, list: if canReadModule('learning');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('learning');
+      allow delete: if isValidId(docId) && canWriteModule('learning');
+    }
+    match /homework_submissions/{docId} {
+      allow get, list: if canReadModule('learning');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('learning');
+      allow delete: if isValidId(docId) && canWriteModule('learning');
+    }
+    match /learning_resources/{docId} {
+      allow get, list: if canReadModule('learning');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('learning');
+      allow delete: if isValidId(docId) && canWriteModule('learning');
+    }
+    match /examinations/{docId} {
+      allow get, list: if canReadModule('exams');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('exams');
+      allow delete: if isValidId(docId) && canWriteModule('exams');
+    }
+    match /examination_schedules/{docId} {
+      allow get, list: if canReadModule('exams');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('exams');
+      allow delete: if isValidId(docId) && canWriteModule('exams');
+    }
+    match /marks/{docId} {
+      allow get, list: if canReadModule('exams');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('exams');
+      allow delete: if isValidId(docId) && canWriteModule('exams');
+    }
+    match /results/{docId} {
+      allow get, list: if canReadModule('exams');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('exams');
+      allow delete: if isValidId(docId) && canWriteModule('exams');
+    }
+    match /fee_categories/{docId} {
+      allow get, list: if canReadModule('fees');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('fees');
+      allow delete: if isValidId(docId) && canWriteModule('fees');
+    }
+    match /fees/{docId} {
+      allow get, list: if canReadModule('fees');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('fees');
+      allow delete: if isValidId(docId) && canWriteModule('fees');
+    }
+    match /payments/{docId} {
+      allow get, list: if canReadModule('fees');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('fees');
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /receipts/{docId} {
+      allow get, list: if canReadModule('fees');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('fees');
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /library_books/{docId} {
+      allow get, list: if canReadModule('library');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('library');
+      allow delete: if isValidId(docId) && canWriteModule('library');
+    }
+    match /library_transactions/{docId} {
+      allow get, list: if canReadModule('library');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('library');
+      allow delete: if isValidId(docId) && canWriteModule('library');
+    }
+    match /drivers/{docId} {
+      allow get, list: if canReadModule('transport');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('transport');
+      allow delete: if isValidId(docId) && canWriteModule('transport');
+    }
+    match /vehicles/{docId} {
+      allow get, list: if canReadModule('transport');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('transport');
+      allow delete: if isValidId(docId) && canWriteModule('transport');
+    }
+    match /transport_routes/{docId} {
+      allow get, list: if canReadModule('transport');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('transport');
+      allow delete: if isValidId(docId) && canWriteModule('transport');
+    }
+    match /transport_allocations/{docId} {
+      allow get, list: if canReadModule('transport');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('transport');
+      allow delete: if isValidId(docId) && canWriteModule('transport');
+    }
+    match /visitors/{docId} {
+      allow get, list: if canReadModule('frontdesk');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('frontdesk');
+      allow delete: if isValidId(docId) && canWriteModule('frontdesk');
+    }
+    match /it_tickets/{docId} {
+      allow get, list: if canReadModule('it_support');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('it_support');
+      allow delete: if isValidId(docId) && canWriteModule('it_support');
+    }
+    match /it_assets/{docId} {
+      allow get, list: if canReadModule('it_support');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('it_support');
+      allow delete: if isValidId(docId) && canWriteModule('it_support');
+    }
+    match /administrative_tasks/{docId} {
+      allow get, list: if canReadModule('tasks');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('tasks');
+      allow delete: if isValidId(docId) && canWriteModule('tasks');
+    }
+    match /task_comments/{docId} {
+      allow get, list: if canReadModule('tasks');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('tasks');
+      allow delete: if isValidId(docId) && canWriteModule('tasks');
+    }
+
+    // 11. Notifications & Immutable Audit Logs
+    match /notifications/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (hasProfile() && string(existing().userId) == myUserIdStr()));
+      allow list: if isAdmin() || (hasProfile() && string(existing().userId) == myUserIdStr());
+      allow create: if isValidId(docId) && isActiveMember() && isValidNotification(incoming());
+      allow update: if isValidId(docId) &&
+        isValidNotification(incoming()) &&
+        (isAdmin() || (hasProfile() && string(existing().userId) == myUserIdStr() && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])));
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /audit_logs/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || canReadModule('settings'));
+      allow list: if isAdmin() || canReadModule('settings');
+      allow create: if isValidId(docId) && isActiveMember() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // 12. Hostel & Warden Management Module
+    match /hostels/{docId} {
+      allow get, list: if canReadModule('hostel') || canReadModule('hostel_attendance') || canReadModule('hostel_leave') || canReadModule('hostel_complaints') || canReadModule('hostel_maintenance') || canReadModule('hostel_mess') || canReadModule('hostel_reports');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel') && (isAdmin() || myRoleKey() in ['super_admin', 'school_admin', 'principal', 'hostel_warden']);
+      allow delete: if isValidId(docId) && (isAdmin() || (canWriteModule('hostel') && myRoleKey() in ['super_admin', 'school_admin', 'principal']));
+    }
+    match /hostel_rooms/{docId} {
+      allow get, list: if canReadModule('hostel') || canReadModule('hostel_attendance') || canReadModule('hostel_maintenance');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel');
+      allow delete: if isValidId(docId) && canWriteModule('hostel');
+    }
+    match /warden_assignments/{docId} {
+      allow get, list: if isAdmin() || canReadModule('hostel');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && isAdmin();
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /hostel_allocations/{docId} {
+      allow get, list: if canReadModule('hostel') || canReadModule('hostel_attendance') || canReadModule('hostel_leave') || canReadModule('hostel_mess');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel');
+      allow delete: if isValidId(docId) && canWriteModule('hostel');
+    }
+    match /student_medical_info/{docId} {
+      allow get, list: if isAdmin() || canReadModule('hostel');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && (isAdmin() || canWriteModule('hostel'));
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /hostel_attendance/{docId} {
+      allow get, list: if canReadModule('hostel_attendance');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_attendance');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_attendance');
+    }
+    match /hostel_leave_requests/{docId} {
+      allow get, list: if canReadModule('hostel_leave');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_leave');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_leave');
+    }
+    match /hostel_visitors/{docId} {
+      allow get, list: if canReadModule('hostel_visitors');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_visitors');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_visitors');
+    }
+    match /hostel_complaints/{docId} {
+      allow get, list: if canReadModule('hostel_complaints');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_complaints');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_complaints');
+    }
+    match /hostel_incidents/{docId} {
+      allow get, list: if canReadModule('hostel_complaints');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_complaints');
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /hostel_maintenance/{docId} {
+      allow get, list: if canReadModule('hostel_maintenance');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_maintenance');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_maintenance');
+    }
+    match /hostel_inspections/{docId} {
+      allow get, list: if canReadModule('hostel_maintenance');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_maintenance');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_maintenance');
+    }
+    match /mess_menus/{docId} {
+      allow get, list: if canReadModule('hostel_mess');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_mess');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_mess');
+    }
+    match /mess_feedback/{docId} {
+      allow get, list: if canReadModule('hostel_mess');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_mess');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_mess');
+    }
+    match /mess_attendance/{docId} {
+      allow get, list: if canReadModule('hostel_mess');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_mess');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_mess');
+    }
+    match /warden_daily_reports/{docId} {
+      allow get, list: if canReadModule('hostel_reports');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_reports');
+      allow delete: if isValidId(docId) && canWriteModule('hostel_reports');
+    }
+    match /hostel_messages/{docId} {
+      allow get, list: if canReadModule('hostel_reports');
+      allow create, update: if isValidId(docId) && isValidDomainDoc(incoming()) && canWriteModule('hostel_reports');
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // 13. Documents, Cloud Backups & Atomic Sequence Counters
+    match /documents/{docId} {
+      allow get, list: if isAdmin() || canReadModule('learning') || canReadModule('hostel_complaints') || canReadModule('notebooks') || (hasProfile() && string(existing().uploadedByUserId) == myUserIdStr());
+      allow create: if isValidId(docId) && isActiveMember() && isValidDomainDoc(incoming());
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /backups/{docId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(docId) && isAdmin() && isValidDomainDoc(incoming());
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+    match /counters/{counterId} {
+      allow get: if isValidId(counterId) && isActiveMember();
+      allow list: if false;
+      allow create, update: if isValidId(counterId) && isActiveMember() && isValidCounter(incoming());
+      allow delete: if false;
+    }
+  }
+}

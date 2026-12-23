@@ -2,22 +2,24 @@ import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDb, getDbPath } from './src/server/db.ts';
-import { createApiRouter } from './src/server/routes.ts';
 
 async function startServer() {
-  // Initialize empty relational schema & built-in system configuration only (zero sample data)
-  getDb();
-
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
-  app.use('/api', createApiRouter());
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      app: 'SCHOOLDESK',
+      backend: 'firebase',
+      timestamp: new Date().toISOString(),
+    });
+  });
 
   // Always return structured JSON for unmatched API routes rather than HTML fallback
   app.use('/api', (_req: Request, res: Response) => {
-    res.status(404).json({ error: 'API endpoint not found.' });
+    res.status(404).json({ error: 'API endpoint not found. SCHOOLDESK now uses Firebase Firestore directly.' });
   });
 
   // Return structured JSON on unexpected server errors under /api
@@ -53,7 +55,7 @@ async function startServer() {
 
   const PORT = Number(process.env['PORT'] || 3000);
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SCHOOLDESK server running on http://0.0.0.0:${PORT} (DB: ${getDbPath()})`);
+    console.log(`SCHOOLDESK server running on http://0.0.0.0:${PORT} (Backend: Firebase Firestore & Auth)`);
   });
 }
 

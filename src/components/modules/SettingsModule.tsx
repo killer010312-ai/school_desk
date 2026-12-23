@@ -225,8 +225,8 @@ export function SettingsModule({ onSettingsUpdated }: SettingsModuleProps) {
               <p className="mt-1 text-slate-500">{settings.smsConfigured ? 'Configured via server environment.' : 'Not yet configured — set SMS_PROVIDER_KEY on the server.'}</p>
             </div>
             <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-3">
-              <p className="font-semibold">Credential Vault Key</p>
-              <p className="mt-1 text-slate-500">{settings.credentialVaultPersistent ? 'Persistent server key detected.' : 'Temporary in-memory key active. Set CREDENTIAL_ENCRYPTION_KEY in production so saved credentials stay decryptable across restarts.'}</p>
+              <p className="font-semibold">Authentication & Database</p>
+              <p className="mt-1 text-slate-500">Powered by Firebase Authentication (Google Sign-In) and Cloud Firestore.</p>
             </div>
           </div>
 
@@ -327,8 +327,25 @@ export function SettingsModule({ onSettingsUpdated }: SettingsModuleProps) {
       {tab === 'backups' && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={createCheckpoint} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-700 text-white text-sm font-medium"><Database className="h-4 w-4" /> Create Server Checkpoint</button>
-            <a href="/api/backups/download" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800"><Download className="h-4 w-4" /> Download JSON Backup</a>
+            <button type="button" onClick={createCheckpoint} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-700 text-white text-sm font-medium"><Database className="h-4 w-4" /> Create Cloud Checkpoint</button>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await apiRequest<{ filename: string; snapshot: Record<string, unknown> }>('/api/backups/checkpoint', { method: 'POST' });
+                const blob = new Blob([JSON.stringify(res.snapshot, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = res.filename;
+                a.click();
+                URL.revokeObjectURL(url);
+                setNotice('Downloaded JSON backup snapshot from Cloud Firestore.');
+                loadBackups();
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <Download className="h-4 w-4" /> Download JSON Backup
+            </button>
             <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
               <Upload className="h-4 w-4" /> Restore from JSON File
               <input type="file" accept="application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleRestoreUpload(f); }} />

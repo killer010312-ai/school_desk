@@ -1,6 +1,12 @@
-import { ArrowLeft, BookOpen, Briefcase, Eye, EyeOff, GraduationCap, Lock, ShieldCheck, ShieldHalf } from 'lucide-react';
+import { ArrowLeft, BookOpen, Briefcase, GraduationCap, ShieldCheck, ShieldHalf } from 'lucide-react';
 import { useState } from 'react';
-import { apiRequest, setAuthToken } from '../lib/api.ts';
+import { ADMIN_EMAIL } from '../lib/firebase.ts';
+import {
+  getCachedFirebaseUser,
+  initializeSchoolWithFirebase,
+  resolveUserSession,
+  signInWithGooglePopup,
+} from '../lib/firebaseAuth.ts';
 import type { UserSession } from '../shared/types.ts';
 import { Logo } from './ui/Logo.tsx';
 
@@ -23,98 +29,105 @@ export function LoginPages({
   onAuthenticated,
   onNavigate,
 }: LoginPagesProps) {
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState('');
   const [setupSchoolName, setSetupSchoolName] = useState(schoolName || 'SCHOOLDESK');
-  const [showPw, setShowPw] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [awaitingSetupForm, setAwaitingSetupForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const isPasswordOnly = variant === 'student' || variant === 'teacher';
   const showSetup = needsSetup && (variant === 'office' || variant === 'staff');
 
   const meta = {
     student: {
       title: 'Student Space Sign In',
-      subtitle: 'Enter the password issued to you by your school administrator.',
+      subtitle: 'Sign in with the Google account registered for you by your school administrator.',
       icon: GraduationCap,
       accent: 'bg-blue-700 hover:bg-blue-800',
     },
     teacher: {
       title: 'Teacher Workspace Sign In',
-      subtitle: 'Enter your administrator-issued teacher password to open your workspace.',
+      subtitle: 'Sign in with your school-registered Google account to open your workspace.',
       icon: BookOpen,
       accent: 'bg-teal-700 hover:bg-teal-800',
     },
     staff: {
       title: 'Staff Hub Sign In',
-      subtitle: 'Sign in with your email or employee ID and assigned password.',
+      subtitle: 'Sign in with your school-registered Google account.',
       icon: Briefcase,
       accent: 'bg-[#0b1933] hover:bg-slate-800',
     },
     warden: {
       title: 'Warden Portal Sign In',
-      subtitle: 'Hostel wardens sign in with email or employee ID and assigned password.',
+      subtitle: 'Hostel wardens sign in with their school-registered Google account.',
       icon: ShieldHalf,
       accent: 'bg-teal-700 hover:bg-teal-800',
     },
     office: {
       title: showSetup ? 'Initialize Your School' : 'School Office Sign In',
       subtitle: showSetup
-        ? 'Create the primary Super Administrator account to launch your clean SCHOOLDESK database.'
-        : 'Sign in with your administrator email or ID and password.',
+        ? 'Sign in with Google as the primary administrator to launch your clean Firebase-backed SCHOOLDESK workspace.'
+        : 'Sign in with your administrator Google account to manage SCHOOLDESK.',
       icon: ShieldCheck,
       accent: 'bg-[#0b1933] hover:bg-blue-900',
     },
   }[variant];
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleGoogleSignIn() {
+    setError(null);
+    setBusy(true);
+    try {
+      const fbUser = await signInWithGooglePopup();
+      const email = (fbUser.email || '').trim().toLowerCase();
+
+      if (!fbUser.emailVerified || !email) {
+        throw new Error('Your Google account email must be verified to sign in.');
+      }
+
+      const existingSession = await resolveUserSession(fbUser);
+      if (existingSession) {
+        onAuthenticated(existingSession);
+        return;
+      }
+
+      if (needsSetup && email === ADMIN_EMAIL.toLowerCase()) {
+        setFullName(fbUser.displayName || 'Super Administrator');
+        setAwaitingSetupForm(true);
+        return;
+      }
+
+      if (needsSetup) {
+        throw new Error(
+          `This workspace has not been initialized yet. Please sign in with the authorized administrator account (${ADMIN_EMAIL}) first.`,
+        );
+      }
+
+      throw new Error(
+        `No active school account is registered for ${email}. Please ask your school administrator to add this email in Students, Teachers, or Staff first.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in with Google.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleInitializeSchool(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      let res: { token: string; user: UserSession };
-      if (showSetup) {
-        if (password !== confirmPassword) {
-          throw new Error('Passwords do not match.');
-        }
-        res = await apiRequest('/api/auth/setup', {
-          method: 'POST',
-          body: JSON.stringify({
-            schoolName: setupSchoolName,
-            fullName,
-            email: identifier,
-            password,
-            confirmPassword,
-          }),
-        });
-      } else if (variant === 'student') {
-        res = await apiRequest('/api/auth/student-login', {
-          method: 'POST',
-          body: JSON.stringify({ password }),
-        });
-      } else if (variant === 'teacher') {
-        res = await apiRequest('/api/auth/teacher-login', {
-          method: 'POST',
-          body: JSON.stringify({ password }),
-        });
-      } else if (variant === 'warden') {
-        res = await apiRequest('/api/auth/warden-login', {
-          method: 'POST',
-          body: JSON.stringify({ identifier, password }),
-        });
-      } else {
-        res = await apiRequest('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ identifier, password }),
-        });
+      const fbUser = getCachedFirebaseUser();
+      if (!fbUser) {
+        throw new Error('Please sign in with Google first.');
       }
-      setAuthToken(res.token);
-      onAuthenticated(res.user);
+      const session = await initializeSchoolWithFirebase({
+        fbUser,
+        schoolName: setupSchoolName,
+        fullName,
+      });
+      onAuthenticated(session);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+      setError(err instanceof Error ? err.message : 'Unable to initialize school.');
     } finally {
       setBusy(false);
     }
@@ -141,14 +154,12 @@ export function LoginPages({
             <meta.icon className="h-6 w-6" />
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
-            {showSetup ? 'Clean start for your real school.' : 'One School. One Connected System.'}
+            {showSetup ? 'Clean start powered by Firebase.' : 'One School. One Connected System.'}
           </h1>
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
             {showSetup
-              ? 'SCHOOLDESK launches with zero fabricated students, teachers, fees, or attendance records. Only your essential system roles and administrator account are created.'
-              : isPasswordOnly
-                ? 'Your account is managed directly by your school administrator. Enter only your assigned password to access your personal workspace.'
-                : 'Role-verified access protects student records, credentials, financial data, and academic operations.'}
+              ? 'SCHOOLDESK launches completely fresh with zero preloaded students, teachers, fees, or attendance records. Your data is stored securely in Cloud Firestore with Firebase Authentication.'
+              : 'Verified Google Sign-In and role-based Firestore security rules protect student records, finances, hostel operations, and academics.'}
           </p>
         </div>
 
@@ -171,7 +182,7 @@ export function LoginPages({
         </div>
       </div>
 
-      {/* Right Form Panel */}
+      {/* Right Sign-In Panel */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-7 sm:p-9 space-y-6">
           <div>
@@ -185,136 +196,78 @@ export function LoginPages({
             </div>
           )}
 
-          {needsSetup && isPasswordOnly && (
-            <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-sm text-amber-900 dark:text-amber-200 space-y-2">
-              <p>This school workspace has not been initialized yet.</p>
+          {awaitingSetupForm ? (
+            <form onSubmit={handleInitializeSchool} className="space-y-4">
+              <div>
+                <label htmlFor="school-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  School Name
+                </label>
+                <input
+                  id="school-name"
+                  type="text"
+                  required
+                  value={setupSchoolName}
+                  onChange={(e) => setSetupSchoolName(e.target.value)}
+                  placeholder="Enter your school name"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="admin-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Administrator Full Name
+                </label>
+                <input
+                  id="admin-name"
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className={`w-full py-2.5 px-4 text-sm font-semibold text-white rounded-lg transition-colors disabled:opacity-60 ${meta.accent}`}
+              >
+                {busy ? 'Initializing Firebase Workspace...' : 'Launch SCHOOLDESK'}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-4">
               <button
                 type="button"
-                onClick={() => onNavigate('/office/login')}
-                className="font-semibold underline hover:text-amber-700 dark:hover:text-amber-100"
+                disabled={busy}
+                onClick={handleGoogleSignIn}
+                className={`w-full py-3 px-4 text-sm font-semibold text-white rounded-lg transition-colors disabled:opacity-60 flex items-center justify-center gap-3 ${meta.accent}`}
               >
-                Open School Office to create the administrator account
+                <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#fff" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path fill="#e2e8f0" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path fill="#cbd5e1" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                  <path fill="#f1f5f9" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                </svg>
+                {busy ? 'Signing in...' : showSetup ? 'Continue with Google to Initialize' : 'Sign in with Google'}
               </button>
-            </div>
-          )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {showSetup && (
-              <>
-                <div>
-                  <label htmlFor="school-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    School Name
-                  </label>
-                  <input
-                    id="school-name"
-                    type="text"
-                    required
-                    value={setupSchoolName}
-                    onChange={(e) => setSetupSchoolName(e.target.value)}
-                    placeholder="Enter your school name"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                  />
+              {needsSetup && !showSetup && (
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-sm text-amber-900 dark:text-amber-200 space-y-2">
+                  <p>This school workspace has not been initialized yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/office/login')}
+                    className="font-semibold underline hover:text-amber-700 dark:hover:text-amber-100"
+                  >
+                    Open School Office to initialize your school
+                  </button>
                 </div>
-                <div>
-                  <label htmlFor="admin-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Administrator Full Name
-                  </label>
-                  <input
-                    id="admin-name"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Enter full name"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
-              </>
-            )}
-
-            {!isPasswordOnly && (
-              <div>
-                <label htmlFor="login-identifier" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  {showSetup ? 'Administrator Email' : 'Email or Employee ID'}
-                </label>
-                <input
-                  id="login-identifier"
-                  type={showSetup ? 'email' : 'text'}
-                  required
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={showSetup ? 'Enter administrator email' : 'Email or employee ID'}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                />
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                {isPasswordOnly ? 'Password' : showSetup ? 'Create Password' : 'Password'}
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  id="login-password"
-                  type={showPw ? 'text' : 'password'}
-                  required
-                  autoComplete={showSetup ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={isPasswordOnly ? 'Enter your assigned password' : 'Enter password'}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  aria-label={showPw ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                >
-                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {showSetup && (
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Minimum 8 characters including letters and numbers.
-                </p>
               )}
+
+              <p className="text-xs text-center text-slate-500 dark:text-slate-400">
+                Secured with Firebase Authentication & Cloud Firestore role-based access rules.
+              </p>
             </div>
-
-            {showSetup && (
-              <div>
-                <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Confirm Password
-                </label>
-                <input
-                  id="confirm-password"
-                  type={showPw ? 'text' : 'password'}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                />
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className={`w-full py-2.5 px-4 text-sm font-semibold text-white rounded-lg transition-colors disabled:opacity-60 ${meta.accent}`}
-            >
-              {busy
-                ? 'Please wait...'
-                : showSetup
-                  ? 'Launch SCHOOLDESK'
-                  : 'Sign In'}
-            </button>
-          </form>
-
-          {isPasswordOnly && (
-            <p className="text-xs text-center text-slate-500 dark:text-slate-400">
-              Forgot your password? Ask your school administrator to reveal or reset your credential securely from School Office.
-            </p>
           )}
         </div>
       </div>

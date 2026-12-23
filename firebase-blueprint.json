@@ -1,0 +1,308 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Trusted administrator registry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    },
+    "AuthProfile": {
+      "title": "Auth Profile",
+      "description": "Verified Firebase Auth UID mapping to a school user record and RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "roleKey": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portal": { "type": "string", "enum": ["office", "teacher", "student", "staff", "warden", "parent"] },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "email", "fullName", "roleKey", "portal", "isActive", "updatedAt"]
+    },
+    "PublicConfig": {
+      "title": "Public Config",
+      "description": "Non-PII school settings, homepage content, and aggregate counters.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 200 },
+        "tagline": { "type": "string", "maxLength": 300 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "SiteFacility": {
+      "title": "Site Facility",
+      "description": "Public campus facility showcase card.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "slug": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "details": { "type": "string", "maxLength": 2500 },
+        "imageUrl": { "type": "string", "maxLength": 200000 },
+        "sortOrder": { "type": "number" },
+        "isVisible": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "title", "isVisible", "updatedAt"]
+    },
+    "SiteHighlight": {
+      "title": "Site Highlight",
+      "description": "Public achievement or campus gallery entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "kind": { "type": "string", "enum": ["achievement", "gallery"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "dateLabel": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 200000 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "kind", "title", "createdAt"]
+    },
+    "SchoolEvent": {
+      "title": "School Event",
+      "description": "School calendar event with public visibility flag.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "eventDate": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "location": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "eventDate", "isPublic", "updatedAt"]
+    },
+    "Enquiry": {
+      "title": "Admission Enquiry",
+      "description": "Public website enquiry submitted by prospective parents or visitors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "callerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "enquiryType": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "followUpDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["open", "follow_up", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerName", "enquiryType", "message", "status", "createdAt"]
+    },
+    "Role": {
+      "title": "RBAC Role",
+      "description": "Role definition with module-level read/write permissions map.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "roleKey": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 100 },
+        "portal": { "type": "string", "enum": ["office", "teacher", "student", "staff", "warden", "parent"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "isSystem": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roleKey", "label", "portal", "isSystem", "permissions", "updatedAt"]
+    },
+    "SchoolUser": {
+      "title": "School User",
+      "description": "Private user account record holding email and role assignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 200 },
+        "identifier": { "type": "string", "maxLength": 80 },
+        "roleKey": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "photoUrl": { "type": "string", "maxLength": 200000 },
+        "sessionVersion": { "type": "number" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "roleKey", "isActive", "createdAt", "updatedAt"]
+    },
+    "DomainRecord": {
+      "title": "School ERP Record",
+      "description": "Structured school entity record stored in its dedicated module collection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "updatedAt"]
+    },
+    "Notebook": {
+      "title": "Notebook",
+      "description": "Personal student or teacher digital notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerUserId": { "type": "number" },
+        "ownerAuthUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "coverColor": { "type": "string", "maxLength": 32 },
+        "paperStyle": { "type": "string", "enum": ["ruled", "plain", "grid", "dotted", "graph"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUserId", "ownerAuthUid", "title", "paperStyle", "createdAt", "updatedAt"]
+    },
+    "NotebookPage": {
+      "title": "Notebook Page",
+      "description": "Page inside a personal digital notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "notebookId": { "type": "number" },
+        "ownerAuthUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pageNumber": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "paperStyle": { "type": "string", "enum": ["ruled", "plain", "grid", "dotted", "graph"] },
+        "contentText": { "type": "string", "maxLength": 50000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "notebookId", "ownerAuthUid", "pageNumber", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped in-app notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "userId": { "type": "number" },
+        "recipientAuthUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 64 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "isRead", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable append-only activity audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "actorAuthUid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "number" },
+        "userName": { "type": "string", "maxLength": 160 },
+        "userRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 100 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "entityId": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorAuthUid", "action", "entityType", "createdAt"]
+    },
+    "Counter": {
+      "title": "Sequence Counter",
+      "description": "Atomic sequential ID generator state.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["value", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Trusted administrator UIDs." },
+    "/auth_profiles/{uid}": { "schema": { "$ref": "#/entities/AuthProfile" }, "description": "Maps Firebase Auth UID to school user and RBAC role." },
+    "/public_config/{configId}": { "schema": { "$ref": "#/entities/PublicConfig" }, "description": "Public non-PII school settings, CMS content, and live counters." },
+    "/site_facilities/{facilityId}": { "schema": { "$ref": "#/entities/SiteFacility" }, "description": "Public campus facility cards." },
+    "/site_highlights/{highlightId}": { "schema": { "$ref": "#/entities/SiteHighlight" }, "description": "Public achievements and gallery photos." },
+    "/school_events/{eventId}": { "schema": { "$ref": "#/entities/SchoolEvent" }, "description": "School events calendar scoped by public visibility." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "School announcements scoped by audience." },
+    "/enquiries/{enquiryId}": { "schema": { "$ref": "#/entities/Enquiry" }, "description": "Public admission and contact enquiries." },
+    "/roles/{roleKey}": { "schema": { "$ref": "#/entities/Role" }, "description": "RBAC roles and permission maps." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/SchoolUser" }, "description": "Private school user accounts." },
+    "/academic_years/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Academic years." },
+    "/classes/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "School classes." },
+    "/sections/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Class sections." },
+    "/subjects/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Academic subjects." },
+    "/teacher_assignments/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Teacher-to-class-subject assignments." },
+    "/students/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student records (PII)." },
+    "/teachers/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Teacher records (PII)." },
+    "/staff/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Staff directory records (PII)." },
+    "/timetables/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Class timetables." },
+    "/attendance/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Daily classroom and staff attendance." },
+    "/notebooks/{docId}": { "schema": { "$ref": "#/entities/Notebook" }, "description": "Owner-scoped personal notebooks." },
+    "/notebook_pages/{docId}": { "schema": { "$ref": "#/entities/NotebookPage" }, "description": "Pages inside personal notebooks." },
+    "/classwork/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Published classwork." },
+    "/classwork_notes/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student personal classwork notes." },
+    "/homework/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Homework assignments." },
+    "/homework_submissions/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student homework submissions." },
+    "/learning_resources/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Learning resource links." },
+    "/examinations/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Examinations." },
+    "/examination_schedules/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Exam schedules." },
+    "/marks/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Exam marks entries." },
+    "/results/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Published exam results." },
+    "/fee_categories/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Fee categories." },
+    "/fees/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student fee invoices." },
+    "/payments/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Fee payment transactions." },
+    "/receipts/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Issued payment receipts." },
+    "/library_books/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Library book catalog." },
+    "/library_transactions/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Library borrow/return records." },
+    "/drivers/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Transport drivers." },
+    "/vehicles/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Transport vehicles." },
+    "/transport_routes/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Bus routes." },
+    "/transport_allocations/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student route allocations." },
+    "/visitors/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Front desk visitor log." },
+    "/it_tickets/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "IT support tickets." },
+    "/it_assets/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "IT asset registry." },
+    "/administrative_tasks/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Administrative tasks." },
+    "/task_comments/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Task comments." },
+    "/notifications/{docId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Recipient-scoped notifications." },
+    "/audit_logs/{docId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Append-only audit trail." },
+    "/hostels/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel buildings." },
+    "/hostel_rooms/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel rooms." },
+    "/warden_assignments/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Warden-to-hostel scope assignments." },
+    "/hostel_allocations/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student bed allocations." },
+    "/student_medical_info/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student medical & emergency records (PHI)." },
+    "/hostel_attendance/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel roll call and attendance." },
+    "/hostel_leave_requests/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Student leave and outpass requests." },
+    "/hostel_visitors/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel visitor entries." },
+    "/hostel_complaints/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel complaints." },
+    "/hostel_incidents/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel incidents." },
+    "/hostel_maintenance/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel maintenance tickets." },
+    "/hostel_inspections/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel cleanliness inspections." },
+    "/mess_menus/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel mess menus." },
+    "/mess_feedback/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Mess feedback entries." },
+    "/mess_attendance/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Mess meal attendance." },
+    "/warden_daily_reports/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Warden daily reports." },
+    "/hostel_messages/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Hostel parent/student/admin messages." },
+    "/documents/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Document attachment metadata." },
+    "/backups/{docId}": { "schema": { "$ref": "#/entities/DomainRecord" }, "description": "Cloud backup metadata." },
+    "/counters/{counterId}": { "schema": { "$ref": "#/entities/Counter" }, "description": "Atomic numeric ID counters." }
+  }
+}

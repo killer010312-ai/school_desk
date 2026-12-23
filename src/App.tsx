@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppShell } from './components/AppShell.tsx';
-import { ForcePasswordChangeScreen } from './components/ForcePasswordChangeScreen.tsx';
+import { AppShell, type SidebarBadges } from './components/AppShell.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { HomePage } from './components/HomePage.tsx';
 import { LoginPages } from './components/LoginPages.tsx';
 import { AcademicsModule } from './components/modules/AcademicsModule.tsx';
@@ -32,6 +32,12 @@ import { HostelRoomsModule } from './components/modules/warden/HostelRoomsModule
 import { HostelVisitorsModule } from './components/modules/warden/HostelVisitorsModule.tsx';
 import { WardenReportsModule } from './components/modules/warden/WardenReportsModule.tsx';
 import { apiRequest, setAuthToken, setReauthToken } from './lib/api.ts';
+import {
+  checkPublicSchoolStatus,
+  logoutFirebase,
+  resolveUserSession,
+  subscribeToAuth,
+} from './lib/firebaseAuth.ts';
 import { ThemeProvider } from './lib/theme.tsx';
 import { hasPermission } from './shared/rbac.ts';
 import type { ModuleKey, SchoolSettings, UserSession } from './shared/types.ts';
@@ -50,6 +56,7 @@ function SchoolDeskRouter() {
   const [currency, setCurrency] = useState('USD');
   const [user, setUser] = useState<UserSession | null>(null);
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
+  const [sidebarBadges, setSidebarBadges] = useState<SidebarBadges>({});
 
   const navigate = useCallback((nextPath: string) => {
     const clean = normalizePath(nextPath);
@@ -69,65 +76,77 @@ function SchoolDeskRouter() {
     try {
       const me = await apiRequest<{ user: UserSession }>('/api/auth/me');
       setUser(me.user);
-      if (!me.user.mustChangePassword) {
-        const settings = await apiRequest<SchoolSettings>('/api/settings').catch(() => null);
-        if (settings) {
-          setSchoolName(settings.schoolName);
-          setLogoUrl(settings.logoUrl);
-          setCurrency(settings.currency);
-        }
+      const settings = await apiRequest<SchoolSettings>('/api/settings').catch(() => null);
+      if (settings) {
+        setSchoolName(settings.schoolName);
+        setLogoUrl(settings.logoUrl);
+        setCurrency(settings.currency);
       }
     } catch {
       setUser(null);
     }
   }, []);
 
+  // Auth Readiness Gate subscribing to Firebase onAuthStateChanged
   useEffect(() => {
-    async function bootstrap() {
+    let active = true;
+    const unsub = subscribeToAuth(async (fbUser) => {
       try {
-        const status = await apiRequest<{
-          needsSetup: boolean;
-          schoolName: string;
-          logoUrl: string | null;
-          authenticated?: boolean;
-        }>('/api/auth/status');
+        const status = await checkPublicSchoolStatus();
+        if (!active) return;
         setNeedsSetup(status.needsSetup);
         setSchoolName(status.schoolName || 'SCHOOLDESK');
         setLogoUrl(status.logoUrl ?? null);
-        // Only request /api/auth/me when server indicates an active session to keep console clean
-        if (!status.needsSetup && status.authenticated) {
-          await refreshSession();
+
+        if (fbUser && fbUser.emailVerified) {
+          const session = await resolveUserSession(fbUser);
+          if (!active) return;
+          if (session) {
+            setUser(session);
+            setNeedsSetup(false);
+            const settings = await apiRequest<SchoolSettings>('/api/settings').catch(() => null);
+            if (active && settings) {
+              setSchoolName(settings.schoolName);
+              setLogoUrl(settings.logoUrl);
+              setCurrency(settings.currency);
+            }
+          } else {
+            setUser(null);
+          }
+        } else {
+          setUser(null);
         }
       } catch {
-        setNeedsSetup(false);
+        if (active) setUser(null);
       } finally {
-        setBooting(false);
+        if (active) setBooting(false);
       }
-    }
-    bootstrap();
-  }, [refreshSession]);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
 
-  function handleAuthenticated(sessionUser: UserSession, token?: string) {
-    if (token) setAuthToken(token);
+  function handleAuthenticated(sessionUser: UserSession) {
+    setAuthToken('firebase');
     setUser(sessionUser);
     setNeedsSetup(false);
     setActiveModule('dashboard');
     navigate('/app');
-    if (!sessionUser.mustChangePassword) {
-      apiRequest<SchoolSettings>('/api/settings')
-        .then((s) => {
-          setSchoolName(s.schoolName);
-          setLogoUrl(s.logoUrl);
-          setCurrency(s.currency);
-        })
-        .catch(() => undefined);
-    }
+    apiRequest<SchoolSettings>('/api/settings')
+      .then((s) => {
+        setSchoolName(s.schoolName);
+        setLogoUrl(s.logoUrl);
+        setCurrency(s.currency);
+      })
+      .catch(() => undefined);
   }
 
   async function handleLogout() {
     const portal = user?.portal;
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST' });
+      await logoutFirebase();
     } catch {
       // proceed clearing client state
     }
@@ -149,86 +168,28 @@ function SchoolDeskRouter() {
     );
   }
 
-  // Dedicated Login Routes
   if (path === '/student/login') {
-    return (
-      <LoginPages
-        variant="student"
-        schoolName={schoolName}
-        logoUrl={logoUrl}
-        needsSetup={needsSetup}
-        onNavigate={navigate}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
+    return <LoginPages variant="student" schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} onAuthenticated={handleAuthenticated} />;
   }
   if (path === '/teacher/login') {
-    return (
-      <LoginPages
-        variant="teacher"
-        schoolName={schoolName}
-        logoUrl={logoUrl}
-        needsSetup={needsSetup}
-        onNavigate={navigate}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
+    return <LoginPages variant="teacher" schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} onAuthenticated={handleAuthenticated} />;
   }
   if (path === '/staff/login') {
-    return (
-      <LoginPages
-        variant="staff"
-        schoolName={schoolName}
-        logoUrl={logoUrl}
-        needsSetup={needsSetup}
-        onNavigate={navigate}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
+    return <LoginPages variant="staff" schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} onAuthenticated={handleAuthenticated} />;
   }
   if (path === '/warden/login') {
-    return (
-      <LoginPages
-        variant="warden"
-        schoolName={schoolName}
-        logoUrl={logoUrl}
-        needsSetup={needsSetup}
-        onNavigate={navigate}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
+    return <LoginPages variant="warden" schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} onAuthenticated={handleAuthenticated} />;
   }
   if (path === '/office/login' || path === '/setup') {
-    return (
-      <LoginPages
-        variant="office"
-        schoolName={schoolName}
-        logoUrl={logoUrl}
-        needsSetup={needsSetup}
-        onNavigate={navigate}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
+    return <LoginPages variant="office" schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} onAuthenticated={handleAuthenticated} />;
   }
 
-  // Authenticated Workspace
   if (user && path.startsWith('/app')) {
-    if (user.mustChangePassword) {
-      return (
-        <ForcePasswordChangeScreen
-          user={user}
-          schoolName={schoolName}
-          logoUrl={logoUrl}
-          onPasswordUpdated={handleAuthenticated}
-          onLogout={handleLogout}
-        />
-      );
-    }
     const allowed = (mod: ModuleKey) => mod === 'dashboard' || mod === 'profile' || hasPermission(user.permissions, mod, 'read');
     const mod: ModuleKey = allowed(activeModule) ? activeModule : 'dashboard';
 
     let view: React.ReactNode = null;
-    if (mod === 'dashboard') view = <DashboardView user={user} onNavigateModule={setActiveModule} />;
+    if (mod === 'dashboard') view = <DashboardView user={user} onNavigateModule={setActiveModule} onBadgesUpdated={setSidebarBadges} />;
     else if (mod === 'students') view = <StudentsModule user={user} schoolName={schoolName} />;
     else if (mod === 'teachers') view = <TeachersModule user={user} schoolName={schoolName} />;
     else if (mod === 'staff') view = <StaffModule user={user} schoolName={schoolName} />;
@@ -272,6 +233,7 @@ function SchoolDeskRouter() {
         schoolName={schoolName}
         logoUrl={logoUrl}
         activeModule={mod}
+        sidebarBadges={sidebarBadges}
         onSelectModule={setActiveModule}
         onLogout={handleLogout}
       >
@@ -280,35 +242,19 @@ function SchoolDeskRouter() {
     );
   }
 
-  // Redirect unauthenticated /app visits to School Office login
   if (!user && path.startsWith('/app')) {
-    return (
-      <LoginPages
-        variant="office"
-        schoolName={schoolName}
-        logoUrl={logoUrl}
-        needsSetup={needsSetup}
-        onNavigate={navigate}
-        onAuthenticated={handleAuthenticated}
-      />
-    );
+    return <LoginPages variant="office" schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} onAuthenticated={handleAuthenticated} />;
   }
 
-  // Public Homepage
-  return (
-    <HomePage
-      schoolName={schoolName}
-      logoUrl={logoUrl}
-      needsSetup={needsSetup}
-      onNavigate={navigate}
-    />
-  );
+  return <HomePage schoolName={schoolName} logoUrl={logoUrl} needsSetup={needsSetup} onNavigate={navigate} />;
 }
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <SchoolDeskRouter />
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <SchoolDeskRouter />
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
